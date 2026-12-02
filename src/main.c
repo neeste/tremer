@@ -302,15 +302,13 @@ int main(int argc, char* argv[]) {
 
     run_syntax_checks_and_export_json(project_name, global_group_num);
 
-    compute_missing_global_modals(marker_count);
-    
     for (int m = 0; m < marker_count; m++) {
         if (marker_names[m][0] == '\0') {
             if (m < n_lab && strlen(str_lab[m]) > 0) strcpy(marker_names[m], str_lab[m]);
             else sprintf(marker_names[m], "%d", m + 1);
         }
     }
-    // SAPP compatibility: Adjust DYS389II by subtracting DYS389I
+    // SAPP compatibility: Adjust DYS389II by subtracting DYS389I (kits and provided /MODAL)
     int d389i_idx = -1, d389ii_idx = -1;
     for (int m = 0; m < marker_count; m++) {
         char upper_name[MAX_STRING_LEN];
@@ -328,13 +326,19 @@ int main(int argc, char* argv[]) {
                 }
             }
         }
+        if (modal_values[d389i_idx] > 0 && modal_values[d389ii_idx] > 20 && modal_values[d389ii_idx] > modal_values[d389i_idx]) {
+            modal_values[d389ii_idx] -= modal_values[d389i_idx];
+        }
     }
+
+    compute_missing_global_modals(marker_count);
     
     // Core Engine Execution
     impute_snp_statuses();
     build_skeleton_and_bucket_kits();
     initialize_modals_top_down(root_node, modal_values, marker_count); 
     refine_modals_bottom_up(root_node, marker_count);
+    refine_modals_top_down(root_node, marker_count);
     
     group_shared_str_mutations(root_node, marker_count); 
     apply_rule_of_two(root_node, marker_count); 

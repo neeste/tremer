@@ -91,7 +91,7 @@ Neely: $(TARGET)
 			./$(TARGET) $$file ; \
 		done ; \
 		cat tree*.txt > trees.txt ; \
-		rm -f tree[1-9].txt Neely_*_*.html *.json ; \
+		rm -f tree[0-9]*.txt Neely_*_*.html *.json ; \
 		mv trees.txt  Neely_*.* Neely_project ; \
 		echo "Neely strict processing complete."; \
 	fi
@@ -105,7 +105,7 @@ relaxed: $(TARGET)
 			./$(TARGET) -relaxed $$file ; \
 		done ; \
 		cat tree*.txt > trees_relaxed.txt ; \
-		rm -f tree[1-9].txt Neely_*_*.html *.json ; \
+		rm -f tree[0-9]*.txt Neely_*_*.html *.json ; \
 		mv trees_relaxed.txt  Neely_project ; \
 		echo "Neely relaxed processing complete."; \
 	fi
