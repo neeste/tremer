@@ -6,51 +6,114 @@
     <title>About TREMER</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 40px; background-color: #f4f4f9; line-height: 1.6; }
-        .container { max-width: 800px; background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin: auto; }
-        h1, h2 { color: #333; }
+        .container { max-width: 840px; background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin: auto; }
+        h1, h2, h3 { color: #333; }
         .back-link { display: inline-block; margin-bottom: 20px; color: #0066cc; text-decoration: none; font-weight: bold; }
         .back-link:hover { text-decoration: underline; }
-        code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #d14; }
+        code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #d14; font-family: monospace; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px; }
+        th, td { border: 1px solid #ddd; padding: 10px 12px; text-align: left; vertical-align: top; }
+        th { background-color: #f0f4f8; color: #222; font-weight: bold; }
+        tr:nth-child(even) { background-color: #fafafa; }
+        ul { margin-bottom: 18px; }
+        li { margin-bottom: 6px; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <a href="index.html" class="back-link">← Back to TREMER</a>
-    
+    <a href="index.html" class="back-link">&larr; Back to TREMER</a>
+
     <h1>About TREMER</h1>
-    
-    <h2>1. What TREMER Does and How It Works</h2>
-    <p>TREMER is a specialized computational biology tool designed to construct highly accurate phylogenetic trees. It builds an initial tree from Y-DNA STR (Short Tandem Repeat) values, and subsequently merges that STR tree with deterministic trees constructed from hard SNP (Single Nucleotide Polymorphism) data and genealogical records.</p>
-    
-    <p>To handle the biological reality of hyper-mutable markers (which frequently back-mutate and confuse strict mathematical models), TREMER utilizes a sophisticated <strong>Two-Pass Architecture</strong>:</p>
+
+    <h2>1. What TREMER Does and How It Achieves High Accuracy</h2>
+    <p>TREMER is a specialized computational genetics tool designed to construct highly accurate Y-DNA phylogenetic trees by combining hard biological evidence—Big Y SNPs (Single Nucleotide Polymorphisms) and documented genealogical records—with up to <strong>838 Y-STR</strong> (Short Tandem Repeat) markers.</p>
+
+    <p>Rather than making isolated, node-by-node majority-vote guesses, TREMER treats tree inference as a <strong>global mathematical optimization problem</strong>:</p>
     <ul>
-        <li><strong>Phase 1 (The Structural Pass):</strong> The core engine builds the physical scaffolding of the tree using robust data overlap and majority rules, guaranteeing that branches, SNPs, and genealogical clusters are locked together with absolute structural integrity.</li>
-        <li><strong>Phase 2 (The Parsimony Scrub):</strong> Once the structure is locked, a strict biological auditor sweeps the tree. If it detects highly improbable mutation loops (such as a mutation that immediately reverses across multiple child branches), it safely scrubs the false anomaly and pushes the mutation to the specific sub-branch that actually caused it.</li>
+        <li><strong>Strict Biological Skeletons:</strong> Full upward/downward SNP imputation and paper-trail constraints lock the backbone first, preventing convergent STR noise from overriding proven positive or negative SNP results.</li>
+        <li><strong>Exact Sankoff Dynamic Programming:</strong> Computes globally optimal ancestral STR modals across the entire tree simultaneously under the Stepwise Mutation Model (minimizing total repeat-step cost <code>|a - b|</code>). This eliminates sampling-size distortion from heavily tested clades and handles missing (<code>N</code>) Big Y markers neutrally without projecting untested mutations onto older ancestors.</li>
+        <li><strong>Stability-Weighted &amp; Stepwise Branching:</strong> Prioritizes slow, reliable markers (such as FTY loci) over hyper-mutable markers (<code>CDY</code>, <code>DYS449</code>, <code>DYS464</code>), applies the "Rule of Two" to filter private noise, and recognizes directional multi-step chains (e.g., <code>29 &rarr; 30</code> and <code>29 &rarr; 31</code> sharing the intermediate step <code>29 &rarr; 30</code>).</li>
+        <li><strong>Parsimony Scrubbing &amp; Synchronized Outputs:</strong> Collapses redundant pass-through STR nodes and re-solves final Sankoff modals before generating mutation labels and tables, guaranteeing that the SVG tree and every HTML diagnostic table reflect the exact same ancestral baseline.</li>
+        <li><strong>Poisson Molecular-Clock Dating:</strong> Estimates ages for inferred STR nodes using stability-weighted mutation divergence both above and below each node, calibrated cleanly between bounding SNP or genealogical anchor dates.</li>
     </ul>
-    <p>This decoupling of structure and presentation results in a clean, biologically sound hierarchy.</p>
+    <p>For a step-by-step technical breakdown of the algorithm, see <a href="tree_logic.html">Tree Logic</a>.</p>
 
-    <h2>2. What the Input Files Contain</h2>
-    <p>TREMER accepts a single, dynamically named text file (e.g., <code>Project_s1.txt</code>) as input. This file contains block-tagged sections that provide the engine with the necessary genetic and historical data:</p>
+    <h2>2. How TREMER Improves on Classic SAPP</h2>
+    <p>TREMER maintains input compatibility with SAPP's block-tagged text format while modernizing the underlying mathematical engine, Big Y-700 scalability, and local execution model:</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 22%;">Capability</th>
+                <th style="width: 34%;">Classic SAPP</th>
+                <th style="width: 44%;">TREMER</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>Ancestral STR Modals</strong></td>
+                <td>Local heuristic / majority-vote rules</td>
+                <td><strong>Exact Sankoff DP</strong> under the Stepwise Mutation Model (<code>|a - b|</code>), solved globally across the entire tree</td>
+            </tr>
+            <tr>
+                <td><strong>Uneven Clade Sampling</strong></td>
+                <td>Heavily tested subclades can skew the root modal and invert mutations onto sister branches</td>
+                <td>Topology-aware global parsimony resists clade-size bias, reducing parallel mutations and false inferred branches</td>
+            </tr>
+            <tr>
+                <td><strong>Big Y-700 Scale (838 STRs)</strong></td>
+                <td>Built primarily around Y-111; mixing Y-37/Y-111 with 700+ Big Y STRs can distort modals</td>
+                <td>Native <strong>838-STR</strong> engine; treats missing (<code>N</code>) Big Y markers neutrally so untested markers are not falsely projected onto older ancestors</td>
+            </tr>
+            <tr>
+                <td><strong>Multi-Step STR Jumps</strong></td>
+                <td>Groups exact derived allele matches only</td>
+                <td><strong>Directional stepwise grouping</strong> recognizes that 1-step and 2-step alleles in the same direction share the intermediate step on single-copy markers</td>
+            </tr>
+            <tr>
+                <td><strong>Marker Mutation Rates</strong></td>
+                <td>Limited / flat weighting across markers</td>
+                <td><strong>Biological stability weighting</strong> prioritizes slow FTY/STR markers over hyper-mutable markers and treats multi-copy loci as single mutational units</td>
+            </tr>
+            <tr>
+                <td><strong>Inferred STR Node Ages</strong></td>
+                <td>Coarse or unweighted estimates</td>
+                <td><strong>Beta-regularized Poisson molecular clock</strong> calibrated between SNP and genealogical anchors using upstream vs. downstream weighted divergence</td>
+            </tr>
+            <tr>
+                <td><strong>Diagnostic Auditability</strong></td>
+                <td>Static text/HTML summaries</td>
+                <td>Synchronized SVG tree + full <code>_s*.html</code> + variant-only <code>_b*.html</code> + <code>_g*.html</code> SNP matrix distinguishing <strong>explicit</strong> (<code>+</code>/<code>-</code>) from <strong>imputed</strong> (<code>(+)</code>/<code>(-)</code>) calls</td>
+            </tr>
+            <tr>
+                <td><strong>Speed &amp; Privacy</strong></td>
+                <td>Remote third-party web server (queues, size limits, external data upload)</td>
+                <td><strong>Pure C compiled to WebAssembly</strong>—runs in milliseconds locally inside your browser or CLI with zero external data upload</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>3. What the Input Files Contain</h2>
+    <p>TREMER accepts a SAPP-compatible block-tagged text file (e.g., <code>Project_s1.txt</code>) or direct FTDNA CSV exports. A project text file contains:</p>
     <ul>
-        <li><strong>Markers and Modals:</strong> Lists of the specific STR markers being compared and the foundational ancestral values for the group.</li>
-        <li><strong>SNP and GEN Hierarchies:</strong> Hard evidence defining the chronological order of known ancestors and haplogroup mutations.</li>
-        <li><strong>Kit Data:</strong> The specific STR values, positive/negative SNP tests, and subgroup affiliations for every individual kit being analyzed.</li>
+        <li><strong><code>/STRDATA</code> &amp; <code>/MODAL</code>:</strong> Kit STR values (from Y-12 through full 838-STR Big Y-700 panels) and an optional ancestral outgroup modal baseline.</li>
+        <li><strong><code>/SNPTREE</code> &amp; <code>/SNPDATA</code>:</strong> Terminal SNP hierarchy with estimated dates and per-kit positive/negative/unknown SNP calls.</li>
+        <li><strong><code>/GENDATA</code> &amp; <code>/GROUPS</code>:</strong> Documented genealogical ancestors (including optional negative <code>Kit-</code> or uncertain <code>Kit?</code> markers) and subgroup tags.</li>
     </ul>
 
-    <h2>3. The User Interface</h2>
-    <p>The TREMER web interface is powered entirely by WebAssembly (Wasm). When you upload a file and click "Generate Tree," the raw C engine executes locally within your own web browser. This means your data is processed on your local CPU without being uploaded to a remote backend server, ensuring maximum privacy and speed.</p>
-    <p><strong>Targeted Filtering:</strong> By default, TREMER will generate the full suite of visual trees and data tables for the entire project. However, if you specify a target Node or Kit ID in the interface before generating, the engine enters "Filtered Mode." In this mode, it bypasses the standard outputs and generates a customized Variant STR Marker table (HTML) specifically isolated to that kit's ancestral line.</p>
-    <p>Once processed, you can preview the generated files directly in your browser tab or download them to your hard drive.</p>
+    <h2>4. The WebAssembly Interface</h2>
+    <p>The TREMER web interface is powered entirely by WebAssembly (Wasm). When you upload a file and click "Generate Tree," the compiled C engine executes locally on your own computer—nothing is sent to a remote server, ensuring both speed and genetic privacy.</p>
+    <p><strong>Targeted Filtering:</strong> By default, TREMER generates the full suite of visual trees and diagnostic tables for the entire group. If you specify a target Node or Kit ID before generating, TREMER isolates the variant STR table specifically to that kit's ancestral branch.</p>
 
-    <h2>4. What the Output Files Contain</h2>
-    <p>Upon a successful execution, TREMER generates five highly-detailed output files:</p>
+    <h2>5. What the Output Files Contain</h2>
+    <p>Each run generates five synchronized output files:</p>
     <ul>
-        <li><code>tree[Group].txt</code>: A hierarchical, text-based representation of the generated phylogenetic tree.</li>
-        <li><code>[Project]_s[Group].svg</code>: A visual, graphic rendering of the phylogenetic tree featuring chronological scaling, junction boxes, and terminal STR mutations.</li>
-        <li><code>[Project]_s[Group].html</code>: A comprehensive data table cross-referencing all kits against all tested STR marker values.</li>
-        <li><code>[Project]_b[Group].html</code>: A filtered HTML table displaying only the variant STR markers (mutations) that deviate from the group's local modal baseline.</li>
-        <li><code>[Project]_g[Group].html</code>: An HTML table displaying the positive/negative testing statuses of all kits for the provided GEN and SNP markers.</li>
+        <li><code>tree[Group].txt</code>: A hierarchical plain-text representation of the phylogenetic tree with mutations and estimated dates.</li>
+        <li><code>[Project]_s[Group].svg</code>: A chronologically scaled graphic tree with junction boxes, kit panels, and branch STR mutations.</li>
+        <li><code>[Project]_s[Group].html</code>: A full STR table cross-referencing all kits against all tested markers and the Sankoff root modal.</li>
+        <li><code>[Project]_b[Group].html</code>: A focused variant-only STR table highlighting only markers that deviate from the node's modal baseline.</li>
+        <li><code>[Project]_g[Group].html</code>: A SNP and genealogical matrix clearly differentiating explicit calls (bold <strong>+</strong>/<strong>-</strong>) from imputed calls (gray <code>(+)</code>/<code>(-)</code>).</li>
     </ul>
 </div>
 

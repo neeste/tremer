@@ -7,7 +7,7 @@ def get_local_files(directories):
     for d in directories:
         for root, dirs, files in os.walk(d):
             for f in files:
-                if f == '.DS_Store': continue
+                if f == '.DS_Store' or '-cellinux' in f: continue
                 local_path = os.path.join(root, f)
                 remote_path = local_path.replace(os.sep, '/')
                 files_to_upload.append((local_path, remote_path))

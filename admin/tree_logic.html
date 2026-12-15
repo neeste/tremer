@@ -6,66 +6,82 @@
     <title>TREMER Tree Logic</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 40px; background-color: #f4f4f9; line-height: 1.6; }
-        .container { max-width: 800px; background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin: auto; }
+        .container { max-width: 820px; background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin: auto; }
         h1, h2, h3 { color: #333; }
         .back-link { display: inline-block; margin-bottom: 20px; color: #0066cc; text-decoration: none; font-weight: bold; }
         .back-link:hover { text-decoration: underline; }
         code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #d14; font-family: monospace; }
         ul { margin-bottom: 20px; }
         li { margin-bottom: 8px; }
+        .formula { background: #f8f9fc; border-left: 4px solid #0066cc; padding: 12px 16px; margin: 16px 0; font-family: Georgia, serif; font-size: 1.05em; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <a href="index.html" class="back-link">← Back to TREMER</a>
-    
-    <h1>TREMER Tree Logic Rationale</h1>
+    <a href="index.html" class="back-link">&larr; Back to TREMER</a>
 
-    <p>TREMER constructs phylogenetic trees by combining hard biological truths (SNPs and genealogical paper trails) with probabilistic genetic markers (STRs). The core philosophy is <strong>"Strict Biological Skeletons,"</strong> ensuring that predictive STR clustering never overrides established biological facts.</p>
+    <h1>TREMER Tree Logic &amp; Mathematical Foundation</h1>
 
-    <p>The tree-building process is executed in multiple distinct phases within the core engine (<code>src/tree_logic.c</code>):</p>
+    <p>TREMER constructs phylogenetic trees by treating Y-DNA inference as a <strong>unified global optimization problem</strong> constrained by hard biological evidence. Its core philosophy is <strong>"Strict Biological Skeletons"</strong>: documented SNP hierarchies and genealogical anchors lock the tree's backbone before STR mutations are solved globally across every marker.</p>
 
-    <h2>1. Skeletal Construction & Kit Bucketing (<code>build_skeleton_and_bucket_kits</code>)</h2>
-    <p>Before evaluating any STR mutations, TREMER establishes an absolute biological framework.</p>
+    <p>The core engine (<code>src/main.c</code>, <code>src/tree_logic.c</code>) executes in six distinct phases:</p>
+
+    <h2>1. Normalization, SNP Imputation &amp; Skeletal Construction</h2>
+    <p>Before evaluating any STR clustering, TREMER normalizes the input data and builds an absolute biological framework (<code>impute_snp_statuses</code>, <code>build_skeleton_and_bucket_kits</code>):</p>
     <ul>
-        <li><strong>SNP Nodes (<code>NODE_SNP</code>):</strong> Trees are first populated with known terminal SNPs and their established hierarchy.</li>
-        <li><strong>Genealogical Nodes (<code>NODE_GEN</code>):</strong> Paper-trail ancestors are inserted into the tree.</li>
-        <li><strong>Merging:</strong> If a SNP node and a genealogical node represent the exact same biological branch (i.e., they contain the exact same set of kits or one is a pure subset without conflict), they are merged into a single <code>NODE_MERGED</code> to simplify the tree structure.</li>
-        <li><strong>Bucketing:</strong> Each kit is evaluated against this skeleton. Using functions like <code>is_acceptable_target</code>, TREMER enforces absolute constraints: a kit <em>must</em> be placed in a branch that respects its positive SNPs, negative SNPs, and explicit genealogical assignments. It is fundamentally impossible for a kit to be pulled into an unrelated branch simply because its STRs look similar.</li>
+        <li><strong><code>DYS389II</code> Compatibility Normalization:</strong> Automatically adjusts <code>DYS389II</code> by subtracting <code>DYS389I</code> across both kit rows and any user-provided <code>/MODAL</code> baseline so allele values and modal rows stay mathematically aligned.</li>
+        <li><strong>Upward &amp; Downward SNP Imputation:</strong> Positive SNP calls propagate upward to all ancestral SNPs, while confirmed negative calls (<code>-</code>) propagate downward to all downstream subclades. In the <code>_g*.html</code> matrix, explicit calls are displayed in bold (<strong>+</strong> / <strong>-</strong>) while imputed calls appear in gray parentheses (<code>(+)</code> / <code>(-)</code>).</li>
+        <li><strong>SNP &amp; Genealogical Nodes (<code>NODE_SNP</code>, <code>NODE_GEN</code>, <code>NODE_MERGED</code>):</strong> Known terminal SNPs and documented paper-trail ancestors (supporting both positive memberships and explicit exclusions via <code>Kit-</code> / <code>Kit?</code>) are assembled into a hierarchy. When an SNP node and a genealogical node represent the same branch without conflict, they merge into a single <code>NODE_MERGED</code> node.</li>
+        <li><strong>Strict Bucketing:</strong> Each kit is placed using <code>is_acceptable_target</code>, enforcing hard boundaries: a kit can never be pulled into a branch that contradicts its positive SNPs, negative SNPs, or explicit genealogical constraints.</li>
     </ul>
 
-    <h2>2. Modal Inference (<code>initialize_modals_top_down</code>, <code>refine_modals_bottom_up</code>)</h2>
-    <p>With the skeleton established and kits securely bucketed, TREMER calculates the expected ancestral STR profile (the "modal") for every node in the tree.</p>
+    <h2>2. Exact Sankoff Dynamic Programming for Ancestral Modals (<code>solve_modals_sankoff</code>)</h2>
+    <p>Traditional Y-DNA tree tools estimate each node's ancestral STR modal by local majority vote—counting alleles one node at a time. Local voting can break down when one subclade has far more tested kits than its sister clades, when Big Y-700 STRs are missing (<code>N</code>) on Y-37/Y-111 kits, or when alleles span multi-step repeat differences.</p>
+    <p>TREMER replaces heuristic voting with <strong>exact Sankoff Dynamic Programming</strong> under the <strong>Stepwise Mutation Model (SMM)</strong>, where changing from repeat count <em>a</em> to <em>b</em> carries an L1 step cost of <code>|a - b|</code>:</p>
     <ul>
-        <li><strong>Top-Down Initialization:</strong> The overall project modal is pushed down the tree as a baseline.</li>
-        <li><strong>Bottom-Up Refinement:</strong> Starting from the leaves (the kits), the algorithm recalculates the modal for each parent node by determining the most frequent allele at each marker among its immediate descendants. This two-pass approach ensures that the ancestral signature at any given branching point is accurately inferred from the kits beneath it.</li>
+        <li><strong>Globally Optimal Solution:</strong> For every variable marker, a bottom-up pass computes the exact minimum mutation cost across the entire subtree for every candidate allele (including intermediate integer alleles between observed repeats), followed by a top-down optimal traceback that assigns the globally parsimonious ancestral state to every node simultaneously.</li>
+        <li><strong>Immunity to Clade-Size Bias:</strong> Because Sankoff minimizes <em>branch mutation steps</em> rather than raw kit counts, a heavily sampled subclade cannot hijack the ancestral modal and force duplicate parallel mutations onto smaller sister clades.</li>
+        <li><strong>Neutral Missing-Data Handling:</strong> Untested markers (<code>N</code>) contribute zero cost to the DP table, preventing Big Y-only STR mutations from being falsely extrapolated onto older ancestors whose direct kits were only tested at Y-37 or Y-111.</li>
+        <li><strong>Principled Tie-Breaking &amp; Outgroup Anchoring:</strong>
+            <ul>
+                <li>When an explicit <code>/MODAL</code> block is supplied, it serves as the root outgroup anchor so single-clade datasets polarize mutations accurately. When omitted, the root modal is solved freely by global parsimony.</li>
+                <li>At branching or kit-bearing nodes, exact cost ties break in favor of the immediate parent's modal (<strong>DELTRAN</strong>), preventing phantom mutations and redundant splits.</li>
+                <li>At 0-kit single-child pass-through nodes, exact cost ties assign the shared descendant mutation to the upper node (<strong>ACCTRAN</strong>).</li>
+            </ul>
+        </li>
     </ul>
 
-    <h2>3. STR Branching ("The Shield" and Mutation Grouping)</h2>
-    <p>Once modals are established, TREMER looks for shared mutations within the bucketed groups to create inferred STR branches.</p>
-    
-    <h3><code>group_shared_str_mutations</code></h3>
-    <p>This function identifies specific STR markers where a mutation is shared by multiple descendants (nodes or kits) within a parent group.</p>
+    <h2>3. Stability-Weighted &amp; Directional Stepwise STR Branching</h2>
+    <p>Once ancestral modals are solved, TREMER infers intermediate STR branches within unresolved clades while respecting marker mutation rates and genealogical boundaries:</p>
+
+    <h3>Biological Stability Weighting</h3>
+    <p>Not all STRs mutate at the same speed. TREMER weights markers by biological stability (<code>get_marker_weight</code> / <code>get_marker_stability</code>)—giving slow, phylogenetically reliable markers (including most FTY markers, weight 100) much higher priority than medium markers (weight 50) or hyper-mutable markers such as <code>CDY</code>, <code>DYS449</code>, <code>DYS464</code>, <code>DYS570</code>, and <code>DYS576</code> (weight 20). Multi-copy loci (e.g., <code>DYS385</code>, <code>CDY</code>, <code>DYS464</code>, <code>YCAII</code>, <code>DYS413</code>) are treated as single mutational units in distance calculations so one recombination or gene-conversion event is not double-counted.</p>
+
+    <h3>"The Shield" &amp; Shared Mutation Grouping (<code>group_shared_str_mutations</code>)</h3>
     <ul>
-        <li><strong>The Shield:</strong> A critical piece of logic prevents STR clustering from forming branches that would disrupt known genealogical/biological relationships. For instance, if two known paper-trail sons share an STR mutation, they are not artificially clustered into a new intermediate STR node unless the temporal gap between the ancestor and the sons is large enough (>60 years) to biologically justify an intermediate ancestor.</li>
-        <li>When a valid shared mutation is found, a new <code>NODE_STR_BRANCH</code> is created, and the matching descendants are moved into it.</li>
+        <li><strong>The Shield:</strong> Prevents STR clustering from inserting artificial intermediate branches between documented parent–child genealogical or SNP nodes unless the temporal gap (&gt;60 years) biologically justifies an intermediate ancestor.</li>
+        <li><strong>Directional Stepwise Grouping:</strong> On single-copy markers, TREMER recognizes directional multi-step chains—for example, when one descendant carries a +1 step (<code>29 &rarr; 30</code>) and another carries a +2 step in the same direction (<code>29 &rarr; 31</code>), both share the ancestral intermediate step (<code>29 &rarr; 30</code>) rather than being treated as unrelated alleles.</li>
     </ul>
 
-    <h3><code>apply_rule_of_two</code></h3>
-    <p>After major shared mutations are grouped, the "Rule of Two" is applied. This creates terminal STR branches (<code>NODE_STR</code>) if at least two kits within a remaining pool share a unique mutation away from the local modal. It ensures that solitary mutations (unique to a single kit) do not unnecessarily spawn new ancestral nodes.</p>
+    <h3>Rule of Two (<code>apply_rule_of_two</code>, <code>branch_by_shared_mutations</code>)</h3>
+    <p>Candidate splits are ranked globally by <code>support &times; marker_stability</code> (selecting the strongest biological split first rather than scanning markers in arbitrary column order). In strict mode, at least two kits or sub-branches must share a derived STR step before forming an inferred <code>STR</code> node or printing a mutation label, filtering out solitary private mutations.</p>
 
-    <h2>4. Reassignment & Optimization (<code>check_kits_and_reassign</code>, <code>reassign_root_orphans</code>)</h2>
-    <p>Initial bucketing can sometimes leave kits artificially stranded high up in the tree (e.g., at the ROOT) if their SNP testing is incomplete.</p>
-    <p>TREMER runs a reassignment loop to evaluate if these "orphaned" kits are a better genetic fit deeper in the tree. It calculates the STR distance between the kit and various nodes. However, <strong>this reassignment is strictly bounded by the skeletal rules.</strong> A kit will only be moved deeper if the new location does not violate any of its known negative SNPs or explicit genealogical boundaries.</p>
-    <p><em>(Note: In "Relaxed Mode", some of these strict biological boundaries are softened to allow for SAPP-style heuristic clustering based purely on STR similarity).</em></p>
+    <h2>4. Constrained Reassignment &amp; Optimization (<code>check_kits_and_reassign</code>, <code>reassign_root_orphans</code>)</h2>
+    <p>Kits with incomplete SNP testing may initially bucket high in the tree (such as at the root). TREMER runs an iterative reassignment pass using stability-weighted STR distance to place these kits deeper into matching subclades, <strong>strictly bounded by negative SNPs and genealogical rules</strong>. After each reassignment pass, exact Sankoff DP recomputes the tree's modals.</p>
+    <p><em>(In optional "Heuristic Discovery / Relaxed Mode", strict single-occurrence filters and certain clustering thresholds are softened for exploratory analysis.)</em></p>
 
-    <h2>5. Parsimony Scrub (<code>post_process_parsimony_scrub</code>)</h2>
-    <p>Tree-building algorithms can sometimes produce redundant "pass-through" nodes—a node with only one child and no kits of its own.</p>
-    <p>To ensure the tree remains parsimonious (the simplest structure that explains the data), this function performs a bottom-up scrub. If an inferred STR node serves only to pass a single line of descent down to another node without grouping any actual kits, it is structurally bypassed and its mutations are collapsed up into the parent. This keeps the visual output clean and genetically accurate without meaningless intermediate steps.</p>
+    <h2>5. Parsimony Scrub &amp; Final Modal Synchronization (<code>post_process_parsimony_scrub</code>)</h2>
+    <p>To keep trees minimal and readable, a bottom-up parsimony scrub bypasses redundant inferred pass-through <code>STR</code> nodes that carry zero direct kits and only a single child, collapsing synonymous STR mutations cleanly into their parent node. TREMER then runs a <strong>final exact Sankoff DP pass</strong> and re-evaluates all branch mutation labels (<code>reevaluate_mutation_labels</code>) so the SVG tree, text tree, full <code>_s*.html</code> table, and variant-only <code>_b*.html</code> table are 100% synchronized to the exact same final ancestral modals.</p>
 
-    <h2>6. Age Estimation (<code>estimate_str_node_ages</code>)</h2>
-    <p>Finally, TREMER estimates the ages of the newly inferred STR nodes. While SNP and GEN nodes often have hard dates (from FTDNA Discover or paper trails), STR nodes are dated proportionally based on the number of accumulated mutations relative to their bounding parent and child nodes.</p>
+    <h2>6. Empirical-Bayes Poisson Molecular-Clock Dating (<code>estimate_str_node_ages</code>)</h2>
+    <p>While SNP and genealogical nodes carry historical or Discover-calibrated anchor dates, inferred <code>STR</code> nodes are dated bottom-up using a stability-weighted Poisson molecular clock regularized with a Beta(0.5, 0.5) prior. For any inferred STR node bracketed between a dated ancestor (<em>t</em><sub>parent</sub>) and its earliest descendant or kit anchor (<em>t</em><sub>child</sub>):</p>
+
+    <div class="formula">
+        <em>t</em><sub>node</sub> = <em>t</em><sub>parent</sub> + (<em>t</em><sub>child</sub> &minus; <em>t</em><sub>parent</sub>) &times; (<em>W</em><sub>up</sub> + 0.5) / (<em>W</em><sub>up</sub> + <em>W</em><sub>down</sub> + 1.0)
+    </div>
+
+    <p>Here <em>W</em><sub>up</sub> is the stability-weighted stepwise STR distance from parent to node, and <em>W</em><sub>down</sub> is the mean stability-weighted stepwise distance from the node to its direct children and kits. Branches with greater slow-marker divergence above the node shift proportionally younger (closer to <em>t</em><sub>child</sub>), while branches with greater divergence below shift older (closer to <em>t</em><sub>parent</sub>), always staying strictly within the established historical bounds.</p>
 
 </div>
 

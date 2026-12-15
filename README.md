@@ -1,51 +1,76 @@
 # TREMER
 
-TREMER is a blazing-fast, privacy-first phylogenetic tree program designed to analyze genetic and genealogical data (such as Y-DNA STR and SNP data) and construct hierarchical trees detailing the relationships among various kits. 
+TREMER is a fast, privacy-first Y-DNA phylogenetic tree builder written in C and compiled to WebAssembly. It combines hard biological evidence (Big Y SNPs and documented genealogical anchors) with up to **838 Y-STR markers** to construct accurate, chronologically scaled trees and synchronized diagnostic tables.
 
-TREMER runs locally on your machine or directly in your browser via WebAssembly, ensuring your genetic data remains entirely private and is never uploaded to third-party clustering servers.
+TREMER runs locally on your machine or directly inside your web browser via WebAssembly—so your genetic data stays completely private and is never uploaded to third-party servers.
 
-## Features
-- **Strict Biological Skeletons:** Builds robust biological trees by evaluating shared STR mutations against established SNP hierarchies, preventing predictive clustering from pulling kits away from known paper-trail ancestors.
-- **Heuristic Discovery Mode (Relaxed):** Optionally bypass strict paper-trail locks to cluster kits based on overall STR similarity, bridging the gap with visual "eyeball test" clustering tools like SAPP.
-- **Automated Data Pipelines:** Includes utilities for merging raw FTDNA CSV exports and automatically fetching live SNP age estimates directly from FTDNA Discover.
-- **WebAssembly UI:** An interactive web interface to generate and view trees directly in your browser without installing command-line tools.
+## Key Capabilities
+- **Strict Biological Skeletons:** Performs full upward/downward SNP imputation and locks SNP and `/GENDATA` hierarchies first so STR convergence never overrides proven positive/negative SNP calls or documented lineages.
+- **Exact Sankoff Dynamic Programming Modals:** Replaces local majority-vote heuristics with globally optimal Stepwise Mutation Model (`|a - b|`) parsimony across the entire tree, resisting clade-size sampling bias and handling missing (`N`) Big Y STRs neutrally.
+- **Stability-Weighted & Directional Stepwise Branching:** Prioritizes slow, reliable markers (such as FTY loci) over hyper-mutable markers (`CDY`, `DYS449`, `DYS464`), applies the Rule of Two in strict mode to suppress private noise, and recognizes single-copy directional chains (e.g., `29 -> 30` and `29 -> 31` sharing `29 -> 30`).
+- **Poisson Molecular-Clock Age Estimation:** Estimates ages for inferred `STR` nodes between bounding SNP/genealogical anchors using stability-weighted upstream vs. downstream STR divergence with Beta(0.5, 0.5) regularization.
+- **Heuristic Discovery Mode (`-relaxed`):** Optional relaxed clustering mode for exploratory discovery alongside strict mode.
+- **Automated Data Pipelines:** Includes C utilities (`strmerge` with automatic highest-STR deduplication, and `strdata`) plus live FTDNA Discover SNP age updates (`tools/update_tremer_ages.py`).
+
+## How TREMER Improves on Classic SAPP
+
+TREMER maintains SAPP input-format compatibility while upgrading the mathematical engine, Big Y-700 scalability, and execution model:
+
+| Capability | Classic SAPP | TREMER |
+| :--- | :--- | :--- |
+| **Ancestral STR Modals** | Local heuristic / majority-vote rules | **Exact Sankoff DP** under the Stepwise Mutation Model (`\|a - b\|`), solved globally across the entire tree |
+| **Uneven Clade Sampling** | Heavily tested subclades can skew the root modal and invert mutations | Topology-aware global parsimony resists clade-size bias, reducing parallel mutations and false branches |
+| **Big Y-700 Scale (838 STRs)** | Built primarily around Y-111; mixing Y-37/Y-111 with 700+ Big Y STRs can distort modals | Native **838-STR** engine; treats missing (`N`) Big Y markers neutrally without falsely extrapolating onto older ancestors |
+| **Multi-Step STR Jumps** | Groups exact derived allele matches only | **Directional stepwise grouping** recognizes that 1-step and 2-step alleles in the same direction share the intermediate step |
+| **Marker Mutation Rates** | Limited / flat weighting across markers | **Biological stability weighting** prioritizes slow FTY/STR markers over fast markers and treats multi-copy loci as single units |
+| **Inferred STR Node Ages** | Coarse or unweighted estimates | **Poisson molecular clock** calibrated between SNP and genealogical anchors using upstream vs. downstream weighted divergence |
+| **Diagnostic Auditability** | Static text/HTML summaries | Synchronized SVG tree + full `_s*.html` + variant-only `_b*.html` + `_g*.html` matrix distinguishing explicit (`+`/`-`) from imputed (`(+)`/`(-)`) calls |
+| **Speed & Privacy** | Remote third-party server (queues, external upload) | **Pure C / WebAssembly** running in milliseconds locally in your browser or CLI with zero external data upload |
+
+For detailed algorithmic documentation, see `admin/tree_logic.html` and `admin/about.html`.
 
 ## Getting Started (Web Interface)
-The easiest way to use TREMER is via the included web interface.
-1. Open `admin/index.html` in your web browser.
-2. Upload your project `.txt` file.
-3. Check the "Heuristic Discovery Mode" box if you want relaxed SAPP-style clustering.
-4. Click "Generate Tree" to instantly calculate and visualize your phylogenetic tree!
+1. Open `admin/index.html` in your web browser (or serve the workspace locally).
+2. Upload a SAPP-compatible project `.txt` file (or raw FTDNA `.csv` files).
+3. Optionally enable **Heuristic Discovery Mode** or enter a specific **Kit/Node ID** for a targeted variant table.
+4. Click **Generate Tree** to compute and preview the SVG tree and HTML tables locally in your browser.
 
 ## Getting Started (Command Line)
-The core engine is written in C for maximum performance.
 
 ### 1. Compile the Project
 ```bash
-make
+make tremer_rewrite strmerge strdata
 ```
-This compiles the `tremer_rewrite` executable and the utilities in the `tools/` directory (`strmerge` and `strdata`).
+To compile the browser WebAssembly engine (requires Emscripten):
+```bash
+make wasm
+```
 
 ### 2. Generate Trees
-You can run the program against a specific input file or a project directory. 
+Run TREMER against a project input file:
 ```bash
-./tremer_rewrite Neely_project
+./tremer_rewrite Project_s1.txt
 ```
-To run in **Relaxed Mode** (SAPP-style heuristic clustering):
+To run in **Relaxed / Heuristic Discovery Mode**:
 ```bash
-./tremer_rewrite -relaxed Neely_project
+./tremer_rewrite -relaxed Project_s1.txt
+```
+To generate a targeted variant table for a specific kit or node:
+```bash
+./tremer_rewrite -n KitID Project_s1.txt
 ```
 
-### 3. Streamlined Workflow
-For project maintainers, TREMER includes an automated pipeline:
-- **`make build`**: Automatically merges new FTDNA STR `.csv` exports placed in your `../YSTR` directory and securely injects them into your project files without overwriting manual edits.
-- **`make update`**: Runs the `tools/update_tremer_ages.py` script to fetch live SNP age updates from FTDNA for all SNPs listed in your project files. The script is protected against race conditions and will safely preserve any manual edits you make while it is running.
+### 3. Automated Maintenance Pipeline
+- **`make build`**: Merges FTDNA STR `.csv` exports via `strmerge` (automatically keeping the highest-STR record per kit ID) and injects updated STR rows via `strdata` without overwriting manual SNP or genealogy edits.
+- **`make update`**: Runs `tools/update_tremer_ages.py` to refresh SNP age estimates from FTDNA Discover.
 
 ## Anonymous Sample Data
-To see exactly how TREMER formats its inputs and handles multiple CSVs, check out the `samples/` directory! It contains mock 111-STR exports, merged STR data, and a full sample project input.
+See the `samples/` directory for mock 111-STR CSV exports, merged STR data, and a complete sample project input file.
 
-### Outputs
-TREMER generates multiple outputs:
-- `trees.txt`: A plain-text representation of the phylogenetic tree.
-- `*.svg`: Scalable Vector Graphic visualizations of the trees.
-- `*.html`: HTML wrappers for viewing the generated SVGs in a browser.
+## Outputs
+Each run produces synchronized outputs built from the same final Sankoff ancestral modals:
+- `tree[Group].txt`: Plain-text hierarchical phylogenetic tree with mutations and node dates.
+- `[Project]_s[Group].svg`: Chronologically scaled Scalable Vector Graphic tree.
+- `[Project]_s[Group].html`: Full STR table across all kits and markers with the Sankoff root modal.
+- `[Project]_b[Group].html`: Focused variant-only STR table highlighting mutations deviating from the baseline modal.
+- `[Project]_g[Group].html`: SNP and genealogical status matrix differentiating explicit (`+`/`-`) and imputed (`(+)`/`(-)`) calls.
