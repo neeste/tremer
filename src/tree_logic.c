@@ -698,6 +698,196 @@ void refine_modals_top_down(TreeNode* node, int marker_count) {
     while (child) { refine_modals_top_down(child, marker_count); child = child->next_sibling; }
 }
 
+#define MAX_SANKOFF_STATES 32
+#define SANKOFF_INF 1000000000
+
+static void set_modal_recursive(TreeNode* node, int m, int val) {
+    if (!node) return;
+    node->local_modal[m] = val;
+    TreeNode* c = node->first_child;
+    while (c) {
+        if (c->type != NODE_DISTANCE) set_modal_recursive(c, m, val);
+        c = c->next_sibling;
+    }
+}
+
+static void sankoff_bottom_up_marker(TreeNode* node, int m, const int* states, int num_states, int* dp) {
+    if (!node) return;
+    int node_id = (int)(node - tree_nodes);
+    int* row = dp + node_id * MAX_SANKOFF_STATES;
+
+    TreeNode* child = node->first_child;
+    while (child) {
+        if (child->type != NODE_DISTANCE) {
+            sankoff_bottom_up_marker(child, m, states, num_states, dp);
+        }
+        child = child->next_sibling;
+    }
+
+    for (int s = 0; s < num_states; s++) {
+        int a = states[s];
+        int cost = 0;
+        for (int i = 0; i < node->kit_count; i++) {
+            int val = kits[node->kit_indices[i]].str_values[m];
+            if (val > 0 && val < 256) {
+                cost += abs(a - val);
+            }
+        }
+        child = node->first_child;
+        while (child) {
+            if (child->type != NODE_DISTANCE) {
+                int c_id = (int)(child - tree_nodes);
+                int* c_row = dp + c_id * MAX_SANKOFF_STATES;
+                int best_c = SANKOFF_INF;
+                for (int t = 0; t < num_states; t++) {
+                    int cand = abs(a - states[t]) + c_row[t];
+                    if (cand < best_c) best_c = cand;
+                }
+                cost += best_c;
+            }
+            child = child->next_sibling;
+        }
+        row[s] = cost;
+    }
+}
+
+static void sankoff_top_down_marker(TreeNode* node, int m, const int* states, int num_states, const int* dp, int parent_val) {
+    if (!node) return;
+    int node_id = (int)(node - tree_nodes);
+    const int* row = dp + node_id * MAX_SANKOFF_STATES;
+
+    int chosen;
+    if (parent_val == STR_MISSING && explicit_modal[m] && modal_values[m] > 0 && modal_values[m] < 256) {
+        // Explicit /MODAL acts as the outgroup root anchor
+        chosen = modal_values[m];
+    } else {
+        int best_s = 0;
+        int best_cost = SANKOFF_INF;
+        int best_sub_cost = SANKOFF_INF;
+        int best_dist_to_ref = SANKOFF_INF;
+        int ref_val = (parent_val > 0 && parent_val < 256) ? parent_val : modal_values[m];
+
+        // Count non-distance children to detect 0-kit single-child pass-through nodes
+        int active_children = 0;
+        TreeNode* ch = node->first_child;
+        while (ch) { if (ch->type != NODE_DISTANCE) active_children++; ch = ch->next_sibling; }
+        int is_passthrough = (node->parent != NULL && node->parent != root_node && node->kit_count == 0 && active_children == 1);
+
+        for (int s = 0; s < num_states; s++) {
+            int a = states[s];
+            int edge_cost = (parent_val > 0 && parent_val < 256) ? abs(parent_val - a) : 0;
+            int total_cost = edge_cost + row[s];
+            int dist_to_ref = (ref_val > 0 && ref_val < 256) ? abs(a - ref_val) : 0;
+
+            int better = 0;
+            if (total_cost < best_cost) {
+                better = 1;
+            } else if (total_cost == best_cost) {
+                if (is_passthrough) {
+                    // ACCTRAN on 0-kit pass-through nodes: assign shared descendant mutation to the upper SNP/GEN node
+                    if (row[s] < best_sub_cost || (row[s] == best_sub_cost && dist_to_ref < best_dist_to_ref)) {
+                        better = 1;
+                    }
+                } else {
+                    // DELTRAN on branching / kit-bearing nodes: prefer parent's modal on exact ties
+                    if (dist_to_ref < best_dist_to_ref) {
+                        better = 1;
+                    }
+                }
+            }
+            if (better) {
+                best_cost = total_cost;
+                best_sub_cost = row[s];
+                best_dist_to_ref = dist_to_ref;
+                best_s = s;
+            }
+        }
+        chosen = states[best_s];
+    }
+
+    node->local_modal[m] = chosen;
+
+    TreeNode* child = node->first_child;
+    while (child) {
+        if (child->type != NODE_DISTANCE) {
+            sankoff_top_down_marker(child, m, states, num_states, dp, chosen);
+        }
+        child = child->next_sibling;
+    }
+}
+
+/* Exact Sankoff Dynamic Programming under the Stepwise Mutation Model (L1 cost |a - b|) */
+void solve_modals_sankoff(TreeNode* root, int total_markers) {
+    if (!root || tree_node_count <= 0) return;
+    int* dp = (int*)malloc((size_t)tree_node_count * MAX_SANKOFF_STATES * sizeof(int));
+    if (!dp) {
+        initialize_modals_top_down(root, modal_values, total_markers);
+        refine_modals_bottom_up(root, total_markers);
+        refine_modals_top_down(root, total_markers);
+        return;
+    }
+
+    for (int m = 0; m < total_markers; m++) {
+        int obs[256] = {0};
+        int min_v = 256, max_v = -1, obs_cnt = 0;
+
+        if (modal_values[m] > 0 && modal_values[m] < 256) {
+            obs[modal_values[m]] = 1;
+            min_v = modal_values[m];
+            max_v = modal_values[m];
+            obs_cnt = 1;
+        }
+        for (int k = 0; k < kit_count; k++) {
+            if (kits[k].id[0] == '\0') continue;
+            int val = kits[k].str_values[m];
+            if (val > 0 && val < 256) {
+                if (!obs[val]) { obs[val] = 1; obs_cnt++; }
+                if (val < min_v) min_v = val;
+                if (val > max_v) max_v = val;
+            }
+        }
+
+        if (obs_cnt == 0) {
+            set_modal_recursive(root, m, STR_MISSING);
+            continue;
+        }
+        if (min_v == max_v) {
+            set_modal_recursive(root, m, min_v);
+            continue;
+        }
+
+        int states[MAX_SANKOFF_STATES];
+        int num_states = 0;
+        if (max_v - min_v + 1 <= MAX_SANKOFF_STATES) {
+            for (int v = min_v; v <= max_v; v++) states[num_states++] = v;
+        } else {
+            for (int v = 1; v < 256 && num_states < MAX_SANKOFF_STATES; v++) {
+                if (obs[v]) states[num_states++] = v;
+            }
+        }
+
+        sankoff_bottom_up_marker(root, m, states, num_states, dp);
+        sankoff_top_down_marker(root, m, states, num_states, dp, STR_MISSING);
+    }
+
+    free(dp);
+}
+
+static int is_single_copy_marker(int m, int total_markers) {
+    const char* name = marker_names[m];
+    int len = (int)strlen(name);
+    if (len <= 1 || name[len - 1] < 'a' || name[len - 1] > 'f') return 1;
+    for (int j = 0; j < total_markers; j++) {
+        if (j == m) continue;
+        const char* jn = marker_names[j];
+        int jlen = (int)strlen(jn);
+        if (jlen == len && strncmp(name, jn, len - 1) == 0 && jn[jlen - 1] >= 'a' && jn[jlen - 1] <= 'f') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 void group_shared_str_mutations(TreeNode* node, int total_markers) {
     if (node == NULL) return;
     // THE SHIELD: Prevent STR branches from forming inside established genealogical or biological nodes
@@ -707,7 +897,7 @@ void group_shared_str_mutations(TreeNode* node, int total_markers) {
     while (grouped) {
         grouped = 0; int child_node_count = 0; TreeNode* c = node->first_child; while (c) { child_node_count++; c = c->next_sibling; }
         if (child_node_count < 2) break; 
-        int best_m = -1, best_val = -1; float max_score = 0.5f;
+        int best_m = -1, best_val = -1, best_dir = 0; float max_score = 0.5f;
         for (int m = 0; m < total_markers; m++) {
             int p_val = node->local_modal[m]; 
             if (p_val <= 0) continue;
@@ -731,8 +921,24 @@ void group_shared_str_mutations(TreeNode* node, int total_markers) {
                     int kv = kits[node->kit_indices[i]].str_values[m]; if (kv > 0 && kv != p_val && kv < 256) freqs[kv]++; 
                 }
             }
+            float stab = get_marker_stability(m);
             for (int v = 0; v < 256; v++) {
-                float score = freqs[v] * get_marker_stability(m); if (child_node_matches[v] >= 2 && score > max_score) { best_m = m; best_val = v; max_score = score; }
+                float score = freqs[v] * stab;
+                if (child_node_matches[v] >= 2 && score > max_score) { best_m = m; best_val = v; best_dir = 0; max_score = score; }
+            }
+            // Directional stepwise grouping (e.g., 29->30 and 29->31 share step 29->30)
+            if (is_single_copy_marker(m, total_markers)) {
+                for (int d = -1; d <= 1; d += 2) {
+                    int sv = p_val + d;
+                    int ev = p_val + 2 * d;
+                    if (sv > 0 && sv < 256 && ev > 0 && ev < 256) {
+                        if (child_node_matches[sv] >= 1 && child_node_matches[ev] >= 1 &&
+                            (child_node_matches[sv] + child_node_matches[ev]) >= 2) {
+                            float score = (freqs[sv] + 0.85f * freqs[ev]) * stab;
+                            if (score > max_score) { best_m = m; best_val = sv; best_dir = d; max_score = score; }
+                        }
+                    }
+                }
             }
         }
         if (best_m != -1) {
@@ -742,6 +948,7 @@ void group_shared_str_mutations(TreeNode* node, int total_markers) {
             strn->mutations[0].old_val = node->local_modal[best_m];
             strn->mutations[0].new_val = best_val;
             strn->mutation_count = 1;
+            int ext_val = (best_dir != 0) ? (best_val + best_dir) : -1;
             TreeNode* prev = NULL; c = node->first_child;
             while (c != NULL) { 
                 TreeNode* nxt = c->next_sibling; 
@@ -752,13 +959,16 @@ void group_shared_str_mutations(TreeNode* node, int total_markers) {
                         is_shielded = 0;
                     }
                 }
-                if (!is_shielded && c->local_modal[best_m] == best_val) { if (prev == NULL) node->first_child = nxt; else prev->next_sibling = nxt; c->next_sibling = NULL; add_child_to_node(strn, c); } else prev = c;
+                int cv = c->local_modal[best_m];
+                int matches = (cv == best_val || (ext_val > 0 && cv == ext_val));
+                if (!is_shielded && matches) { if (prev == NULL) node->first_child = nxt; else prev->next_sibling = nxt; c->next_sibling = NULL; add_child_to_node(strn, c); } else prev = c;
                 c = nxt; 
             }
             if (node->type != NODE_GEN && node->type != NODE_SNP) {
                 int k_k[MAX_KITS], k_c = 0;
                 for (int i = 0; i < node->kit_count; i++) { 
-                    int k_i = node->kit_indices[i]; if (kits[k_i].str_values[best_m] == best_val) { if (strn->kit_count < MAX_KITS) strn->kit_indices[strn->kit_count++] = k_i; } 
+                    int k_i = node->kit_indices[i]; int kv = kits[k_i].str_values[best_m];
+                    if (kv == best_val || (ext_val > 0 && kv == ext_val)) { if (strn->kit_count < MAX_KITS) strn->kit_indices[strn->kit_count++] = k_i; } 
                     else { if (k_c < MAX_KITS) k_k[k_c++] = k_i; } 
                 }
                 node->kit_count = k_c; for (int i = 0; i < k_c; i++) node->kit_indices[i] = k_k[i];
@@ -775,21 +985,34 @@ void apply_rule_of_two(TreeNode* node, int total_markers) {
     // Shield is only applied to known sons, not kits.
 
     if (node->kit_count >= 2) {
-        int best_m = -1, best_v = -1; float max_score = 0.5f;
+        int best_m = -1, best_v = -1, best_dir = 0; float max_score = 0.5f;
         for (int m = 0; m < total_markers; m++) {
             int p_val = node->local_modal[m]; if (p_val <= 0) continue;
             int freqs[256] = {0}; for (int i = 0; i < node->kit_count; i++) { int v = kits[node->kit_indices[i]].str_values[m]; if (v > 0 && v != p_val && v < 256) freqs[v]++; } 
+            float stab = get_marker_stability(m);
             for (int v = 0; v < 256; v++) {
-                float score = freqs[v] * get_marker_stability(m);
-                if (freqs[v] >= 2 && score > max_score) { best_m = m; best_v = v; max_score = score; }
+                float score = freqs[v] * stab;
+                if (freqs[v] >= 2 && score > max_score) { best_m = m; best_v = v; best_dir = 0; max_score = score; }
+            }
+            if (is_single_copy_marker(m, total_markers)) {
+                for (int d = -1; d <= 1; d += 2) {
+                    int sv = p_val + d;
+                    int ev = p_val + 2 * d;
+                    if (sv > 0 && sv < 256 && ev > 0 && ev < 256 && freqs[sv] >= 1 && freqs[ev] >= 1) {
+                        float score = (freqs[sv] + 0.85f * freqs[ev]) * stab;
+                        if (score > max_score) { best_m = m; best_v = sv; best_dir = d; max_score = score; }
+                    }
+                }
             }
         }
         if (best_m != -1) {
             TreeNode* str_n = &tree_nodes[tree_node_count++]; str_n->type = NODE_STR; sprintf(str_n->name, "STR%02d", str_node_counter++);
             for (int i = 0; i < MAX_MARKERS; i++) str_n->local_modal[i] = node->local_modal[i]; str_n->local_modal[best_m] = best_v;
+            int ext_val = (best_dir != 0) ? (best_v + best_dir) : -1;
             add_child_to_node(node, str_n); int k_k[MAX_KITS], k_c = 0;
             for (int i = 0; i < node->kit_count; i++) { 
-                int k_i = node->kit_indices[i]; if (kits[k_i].str_values[best_m] == best_v) { if (str_n->kit_count < MAX_KITS) str_n->kit_indices[str_n->kit_count++] = k_i; } 
+                int k_i = node->kit_indices[i]; int kv = kits[k_i].str_values[best_m];
+                if (kv == best_v || (ext_val > 0 && kv == ext_val)) { if (str_n->kit_count < MAX_KITS) str_n->kit_indices[str_n->kit_count++] = k_i; } 
                 else { if (k_c < MAX_KITS) k_k[k_c++] = k_i; } 
             }
             node->kit_count = k_c; for (int i = 0; i < k_c; i++) node->kit_indices[i] = k_k[i];
@@ -1343,7 +1566,7 @@ void check_kits_and_reassign(int total_markers) {
                 moved = 1;
             }
         }
-        if (moved) { initialize_modals_top_down(root_node, modal_values, total_markers); refine_modals_bottom_up(root_node, total_markers); refine_modals_top_down(root_node, total_markers); }
+        if (moved) { solve_modals_sankoff(root_node, total_markers); }
     }
     
     // 1. Run the strict biological scrubbers
@@ -1356,7 +1579,7 @@ void check_kits_and_reassign(int total_markers) {
 
     // 3. Establish mathematical baseline for the newly populated ROOT
     compute_missing_global_modals(total_markers);
-    initialize_modals_top_down(root_node, modal_values, total_markers);
+    solve_modals_sankoff(root_node, total_markers);
     
     // 4. Safely cluster basal kits into branches
     branch_by_shared_mutations(root_node, total_markers);
@@ -1364,18 +1587,14 @@ void check_kits_and_reassign(int total_markers) {
     apply_predictive_clustering_recursive(root_node, total_markers);
     compress_linear_str_chains(root_node);
 
-    // 5. Force the modals to calculate 
+    // 5. Force the modals to calculate via exact Sankoff DP
     compute_missing_global_modals(total_markers);
-    initialize_modals_top_down(root_node, modal_values, total_markers);
-    refine_modals_bottom_up(root_node, total_markers);
-    refine_modals_top_down(root_node, total_markers);
+    solve_modals_sankoff(root_node, total_markers);
     
     // One final grouping pass now that modals are perfectly stable!
     group_shared_str_mutations(root_node, total_markers);
     apply_rule_of_two(root_node, total_markers);
-    initialize_modals_top_down(root_node, modal_values, total_markers);
-    refine_modals_bottom_up(root_node, total_markers);
-    refine_modals_top_down(root_node, total_markers);
+    solve_modals_sankoff(root_node, total_markers);
     
     reevaluate_mutation_labels(root_node, total_markers);
     
@@ -1463,50 +1682,72 @@ int calculate_str_distance(int strA[], int strB[], int total_markers) {
 
 void branch_by_shared_mutations(TreeNode* node, int total_markers) {
     if (node->kit_count < MIN_SHARED) return;
-    for (int m = 0; m < total_markers; m++) {
-        int modal = node->local_modal[m];
-        if (modal == STR_MISSING || modal <= 0) continue;
+    while (node->kit_count >= MIN_SHARED) {
+        int best_m = -1, best_v = -1, best_dir = 0;
+        float max_score = 0.5f;
 
-        int counts[256] = {0};
-        for (int i = 0; i < node->kit_count; i++) {
-            int val = kits[node->kit_indices[i]].str_values[m];
-            if (val > 0 && val != modal && val < 256) counts[val]++;
-        }
+        for (int m = 0; m < total_markers; m++) {
+            int modal = node->local_modal[m];
+            if (modal == STR_MISSING || modal <= 0) continue;
 
-        for (int v = 0; v < 256; v++) {
-            if (counts[v] >= 2) {
-                TreeNode* newNode = &tree_nodes[tree_node_count++];
-                newNode->type = NODE_STR_BRANCH;
-                sprintf(newNode->name, "Branch_M%d_V%d", m, v);
-                newNode->parent = node;
-                newNode->kit_count = 0;
-                newNode->first_child = NULL;
-                newNode->next_sibling = NULL;
-                newNode->date = 0;
-                
-                // Explicitly log the mutation so the HTML/Text renderer prints it!
-                newNode->mutation_count = 1;
-                newNode->mutations[0].marker_index = m;
-                newNode->mutations[0].old_val = modal;
-                newNode->mutations[0].new_val = v;
+            int counts[256] = {0};
+            for (int i = 0; i < node->kit_count; i++) {
+                int val = kits[node->kit_indices[i]].str_values[m];
+                if (val > 0 && val != modal && val < 256) counts[val]++;
+            }
 
-                for (int j = 0; j < total_markers; j++) newNode->local_modal[j] = node->local_modal[j];
-                newNode->local_modal[m] = v;
-
-                for (int i = 0; i < node->kit_count; i++) {
-                    int k_idx = node->kit_indices[i];
-                    if (kits[k_idx].str_values[m] == v) {
-                        newNode->kit_indices[newNode->kit_count++] = k_idx;
-                        node->kit_indices[i] = node->kit_indices[node->kit_count - 1];
-                        node->kit_count--;
-                        i--;
+            float stab = get_marker_stability(m);
+            for (int v = 0; v < 256; v++) {
+                if (counts[v] >= 2) {
+                    float score = counts[v] * stab;
+                    if (score > max_score) { best_m = m; best_v = v; best_dir = 0; max_score = score; }
+                }
+            }
+            if (is_single_copy_marker(m, total_markers)) {
+                for (int d = -1; d <= 1; d += 2) {
+                    int sv = modal + d;
+                    int ev = modal + 2 * d;
+                    if (sv > 0 && sv < 256 && ev > 0 && ev < 256 && counts[sv] >= 1 && counts[ev] >= 1) {
+                        float score = (counts[sv] + 0.85f * counts[ev]) * stab;
+                        if (score > max_score) { best_m = m; best_v = sv; best_dir = d; max_score = score; }
                     }
                 }
-                
-                add_child_to_node(node, newNode);
-                branch_by_shared_mutations(newNode, total_markers);
             }
         }
+
+        if (best_m == -1) break;
+
+        TreeNode* newNode = &tree_nodes[tree_node_count++];
+        newNode->type = NODE_STR_BRANCH;
+        sprintf(newNode->name, "Branch_M%d_V%d", best_m, best_v);
+        newNode->parent = node;
+        newNode->kit_count = 0;
+        newNode->first_child = NULL;
+        newNode->next_sibling = NULL;
+        newNode->date = 0;
+
+        newNode->mutation_count = 1;
+        newNode->mutations[0].marker_index = best_m;
+        newNode->mutations[0].old_val = node->local_modal[best_m];
+        newNode->mutations[0].new_val = best_v;
+
+        for (int j = 0; j < total_markers; j++) newNode->local_modal[j] = node->local_modal[j];
+        newNode->local_modal[best_m] = best_v;
+
+        int ext_val = (best_dir != 0) ? (best_v + best_dir) : -1;
+        for (int i = 0; i < node->kit_count; i++) {
+            int k_idx = node->kit_indices[i];
+            int kv = kits[k_idx].str_values[best_m];
+            if (kv == best_v || (ext_val > 0 && kv == ext_val)) {
+                newNode->kit_indices[newNode->kit_count++] = k_idx;
+                node->kit_indices[i] = node->kit_indices[node->kit_count - 1];
+                node->kit_count--;
+                i--;
+            }
+        }
+
+        add_child_to_node(node, newNode);
+        branch_by_shared_mutations(newNode, total_markers);
     }
 }
 
@@ -1609,91 +1850,91 @@ int get_parent_date(TreeNode* node) {
     return 0;
 }
 
-// PASS 1: Locate STR leaves (no children)
-void pass1_leaf_str_nodes(TreeNode* node) {
-    if (!node) return;
-    
-    if ((node->type == NODE_STR_BRANCH || node->type == NODE_STR) && node->date <= 0 && node->first_child == NULL) {
-        int oldest_kit = get_min_kit_birth_year(node);
-        
-        if (oldest_kit != 999999) {
-            int calc_date = oldest_kit;
-            
-            // 1. Calculate base Genetic Distance
-            if (node->mutation_count > 0) {
-                calc_date = oldest_kit - (node->mutation_count * STR_GEN_LENGTH);
-            }
-            
-            // 2. Apply Bounds Checking
-            int parent_date = get_parent_date(node);
-            
-            if (parent_date > 0 && calc_date < parent_date) {
-                calc_date = parent_date; // Floor: Cannot be older than the parent
-            }
-            if (calc_date > oldest_kit) {
-                calc_date = oldest_kit;  // Ceiling: Cannot be younger than the kits
-            }
-            
-            node->date = calc_date;
-//            printf("MATH: Estimated Leaf %s -> %d (Anchor: %d, GD: %d, Parent Bound: %d)\n", 
-//                   node->name, node->date, oldest_kit, node->mutation_count, parent_date);
+/* Stability-weighted stepwise mutation distance between two STR profiles */
+static float weighted_stepwise_distance(const int* strA, const int* strB, int total_markers) {
+    float dist = 0.0f;
+    for (int m = 0; m < total_markers; m++) {
+        int a = strA[m], b = strB[m];
+        if (a > 0 && a < 256 && b > 0 && b < 256 && a != b) {
+            dist += (float)abs(a - b) * get_marker_stability(m);
         }
     }
-
-    TreeNode* c = node->first_child;
-    while (c) {
-        pass1_leaf_str_nodes(c);
-        c = c->next_sibling;
-    }
+    return dist;
 }
 
-// PASS 2: Locate STR parents (has children)
-void pass2_parent_str_nodes(TreeNode* node) {
+/* Walk up to the nearest ancestor carrying a known historical/SNP date */
+static int get_nearest_ancestor_date(TreeNode* node) {
+    TreeNode* curr = node ? node->parent : NULL;
+    while (curr) {
+        if (curr->type == NODE_MERGED && curr->gen_date > 0) return curr->gen_date;
+        if (curr->date > 0) return curr->date;
+        curr = curr->parent;
+    }
+    return 0;
+}
+
+/* Empirical-Bayes Poisson molecular-clock estimator for inferred STR nodes.
+ * Recomputes all NODE_STR / NODE_STR_BRANCH dates bottom-up from the settled tree
+ * and Sankoff ancestral modals, weighting mutations by marker stability. */
+static void estimate_str_ages_clock_bottom_up(TreeNode* node, int total_markers) {
     if (!node) return;
 
-    // Post-order traversal (bottom-up)
     TreeNode* c = node->first_child;
     while (c) {
-        pass2_parent_str_nodes(c);
+        estimate_str_ages_clock_bottom_up(c, total_markers);
         c = c->next_sibling;
     }
 
-    if ((node->type == NODE_STR_BRANCH || node->type == NODE_STR) && node->date <= 0 && node->first_child != NULL) {
-        int oldest_overall = 999999;
-        
-        int oldest_kit = get_min_kit_birth_year(node);
-        if (oldest_kit < oldest_overall) oldest_overall = oldest_kit;
+    if (node->type != NODE_STR_BRANCH && node->type != NODE_STR) return;
 
-        int oldest_child = get_min_child_date(node);
-        if (oldest_child < oldest_overall) oldest_overall = oldest_child;
+    int oldest_overall = 999999;
+    int oldest_kit = get_min_kit_birth_year(node);
+    if (oldest_kit < oldest_overall) oldest_overall = oldest_kit;
+    int oldest_child = get_min_child_date(node);
+    if (oldest_child < oldest_overall) oldest_overall = oldest_child;
 
-        if (oldest_overall != 999999) {
-            int calc_date = oldest_overall;
-            
-            // 1. Calculate base Genetic Distance
-            if (node->mutation_count > 0) {
-                calc_date = oldest_overall - (node->mutation_count * STR_GEN_LENGTH);
-            }
-            
-            // 2. Apply Bounds Checking
-            int parent_date = get_parent_date(node);
-            
-            if (parent_date > 0 && calc_date < parent_date) {
-                calc_date = parent_date; // Floor: Cannot be older than the parent
-            }
-            if (calc_date > oldest_overall) {
-                calc_date = oldest_overall; // Ceiling: Cannot be younger than its descendants
-            }
+    int parent_date = get_nearest_ancestor_date(node);
 
-            node->date = calc_date;
-//            printf("MATH: Estimated Parent %s -> %d (Anchor: %d, GD: %d, Parent Bound: %d)\n", 
-//                   node->name, node->date, oldest_overall, node->mutation_count, parent_date);
+    float w_up = 0.0f;
+    if (node->parent) {
+        w_up = weighted_stepwise_distance(node->parent->local_modal, node->local_modal, total_markers);
+    }
+
+    float w_down_sum = 0.0f;
+    int down_branches = 0;
+    for (int i = 0; i < node->kit_count; i++) {
+        w_down_sum += weighted_stepwise_distance(node->local_modal, kits[node->kit_indices[i]].str_values, total_markers);
+        down_branches++;
+    }
+    c = node->first_child;
+    while (c) {
+        if (c->type != NODE_DISTANCE) {
+            w_down_sum += weighted_stepwise_distance(node->local_modal, c->local_modal, total_markers);
+            down_branches++;
         }
+        c = c->next_sibling;
+    }
+    float w_down = (down_branches > 0) ? (w_down_sum / (float)down_branches) : 0.0f;
+
+    if (parent_date > 0 && oldest_overall < 999999 && oldest_overall > parent_date) {
+        // Beta(0.5, 0.5)-regularized Poisson branch split on [parent_date, oldest_overall]
+        float frac = (w_up + 0.5f) / (w_up + w_down + 1.0f);
+        int calc_date = parent_date + (int)((oldest_overall - parent_date) * frac + 0.5f);
+        if (calc_date < parent_date) calc_date = parent_date;
+        if (calc_date > oldest_overall) calc_date = oldest_overall;
+        node->date = calc_date;
+    } else if (oldest_overall < 999999) {
+        float eff_down = (w_down > 0.5f) ? w_down : 1.0f;
+        int calc_date = oldest_overall - (int)(eff_down * STR_GEN_LENGTH + 0.5f);
+        if (parent_date > 0 && calc_date < parent_date) calc_date = parent_date;
+        node->date = calc_date;
+    } else if (parent_date > 0) {
+        float eff_up = (w_up > 0.5f) ? w_up : 1.0f;
+        node->date = parent_date + (int)(eff_up * STR_GEN_LENGTH + 0.5f);
     }
 }
 
 void estimate_str_node_ages(TreeNode* root) {
-    pass1_leaf_str_nodes(root);
-    pass2_parent_str_nodes(root);
+    estimate_str_ages_clock_bottom_up(root, marker_count);
 }
 

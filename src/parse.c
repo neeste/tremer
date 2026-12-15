@@ -229,6 +229,7 @@ void parse_modal(FILE* file) {
                     } else {
                         int val = atoi(clean_tok);
                         modal_values[m_idx] = (val == 0) ? STR_MISSING : val;
+                        if (modal_values[m_idx] > 0) explicit_modal[m_idx] = 1;
                     }
                     m_idx++;
                 }

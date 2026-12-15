@@ -48,13 +48,13 @@
     var Module = {
         locateFile: function(path) {
             if (path.endsWith('.wasm')) {
-                return '../wasm/' + path + '?v=3';
+                return '../wasm/' + path + '?v=5';
             }
             return path;
         }
     };
 </script>
-<script src="../wasm/tremer.js?v=3"></script>
+<script src="../wasm/tremer.js?v=5"></script>
 
 <script>
     async function handleViewClick() {

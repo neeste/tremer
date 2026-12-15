@@ -8,6 +8,7 @@ Kit* kits = NULL;
 int kit_count = 0;
 
 int modal_values[MAX_MARKERS];
+int explicit_modal[MAX_MARKERS];
 int marker_count = 0;
 char (*marker_names)[MAX_STRING_LEN] = NULL; // This is a pointer to an array!
 
@@ -231,7 +232,7 @@ int main(int argc, char* argv[]) {
     FILE* file = fopen(argv[input_file_idx], "r"); 
     if (!file) { cleanup_memory(); return 1; }
 
-    for (int i = 0; i < MAX_MARKERS; i++) modal_values[i] = STR_MISSING;
+    for (int i = 0; i < MAX_MARKERS; i++) { modal_values[i] = STR_MISSING; explicit_modal[i] = 0; }
 
     char* filename_only = strrchr(argv[input_file_idx], '/');
     filename_only = filename_only ? filename_only + 1 : argv[input_file_idx];
@@ -336,9 +337,7 @@ int main(int argc, char* argv[]) {
     // Core Engine Execution
     impute_snp_statuses();
     build_skeleton_and_bucket_kits();
-    initialize_modals_top_down(root_node, modal_values, marker_count); 
-    refine_modals_bottom_up(root_node, marker_count);
-    refine_modals_top_down(root_node, marker_count);
+    solve_modals_sankoff(root_node, marker_count);
     
     group_shared_str_mutations(root_node, marker_count); 
     apply_rule_of_two(root_node, marker_count); 
@@ -363,12 +362,14 @@ int main(int argc, char* argv[]) {
     sweep_orphaned_kits(root_node);
 
     // ==========================================================
-    // SECOND PARSIMONY SCRUB
+    // SECOND PARSIMONY SCRUB + FINAL EXACT SANKOFF MODALS
     // ==========================================================
     post_process_parsimony_scrub(root_node, marker_count);
+    solve_modals_sankoff(root_node, marker_count);
+    reevaluate_mutation_labels(root_node, marker_count);
     
     // ==========================================================
-    // STR AGE ESTIMATION (Explicit 2-Pass Logic)
+    // STR AGE ESTIMATION (Mutation-Clock Model)
     // ==========================================================
     estimate_str_node_ages(root_node);
 
