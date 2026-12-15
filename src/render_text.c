@@ -264,7 +264,7 @@ void generate_html_table_output(const char* filename, TreeNode* root) {
 
     fprintf(f, "<tr><td class=\"kitid\" style=\"background-color: #e8e8e8; border-top: 2px solid #333;\">MODAL</td>");
     for (int m = 0; m < num_markers; m++) {
-        int g_mod = modal_values[m]; 
+        int g_mod = root->local_modal[m]; 
         if (g_mod == STR_MISSING || g_mod <= 0) {
             fprintf(f, "<td style=\"background-color: #e8e8e8; border-top: 2px solid #333; font-weight: bold;\">-</td>");
         } else {
