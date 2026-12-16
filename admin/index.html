@@ -20,6 +20,14 @@
         
         button { background-color: #0066cc; color: white; border: none; padding: 10px 20px; cursor: pointer; border-radius: 5px; font-size: 16px; margin-top: 10px; }
         button:hover { background-color: #005bb5; }
+        .btn-sample { background-color: #2e7d32; margin-left: 10px; }
+        .btn-sample:hover { background-color: #256628; }
+        .sample-hint { margin-top: 12px; margin-bottom: 0; font-size: 13px; color: #555; }
+        .sample-hint a { color: #0066cc; text-decoration: none; }
+        .sample-hint a:hover { text-decoration: underline; }
+        .footer-note { margin-top: 25px; padding-top: 15px; border-top: 1px solid #eee; font-size: 12.5px; color: #666; text-align: center; line-height: 1.6; }
+        .footer-note a { color: #0066cc; text-decoration: none; }
+        .footer-note a:hover { text-decoration: underline; }
         
         #output-section { display: none; margin-top: 20px; padding-top: 20px; border-top: 1px solid #ccc; }
         .file-item { display: flex; align-items: center; justify-content: space-between; background: #f9f9f9; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #eee; }
@@ -87,15 +95,15 @@
         <div class="options-section">
             <label>
                 Target Filter Node/Kit (Optional):
-                <input type="text" id="targetFilter" placeholder="e.g., STR05 or ThomasNeely.1750">
+                <input type="text" id="targetFilter" placeholder="e.g., STR01 or JohnDoe.1740">
             </label>
             <label>
                 Override Project Name (Optional):
-                <input type="text" id="projOverride" placeholder="e.g., Neely">
+                <input type="text" id="projOverride" placeholder="e.g., Sample">
             </label>
             <label>
                 Override Group Num (Optional):
-                <input type="number" id="groupOverride" placeholder="e.g., 2">
+                <input type="number" id="groupOverride" placeholder="e.g., 1">
             </label>
             <label style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
                 <input type="checkbox" id="relaxedMode">
@@ -104,6 +112,8 @@
         </div>
 
         <button onclick="processFile()">Generate Tree</button>
+        <button type="button" class="btn-sample" onclick="runSample()">Try Sample Data</button>
+        <p class="sample-hint">New to TREMER? Click <strong>Try Sample Data</strong> or <a href="Sample_s1.txt" download>download Sample_s1.txt</a> to inspect the input format.</p>
     </div>
 
     <div id="output-section">
@@ -112,6 +122,12 @@
         <div id="report-container"></div>
         
         <div id="downloads"></div>
+    </div>
+
+    <div class="footer-note">
+        <strong>100% Client-Side Processing:</strong> Your Y-DNA files run locally in your browser via WebAssembly and are never uploaded to a server.<br>
+        Open-source on <a href="https://github.com/neeste/tremer" target="_blank" rel="noopener">GitHub</a> &middot;
+        <a href="https://github.com/neeste/tremer/issues" target="_blank" rel="noopener">Report a Bug or Share Feedback</a>
     </div>
 </div>
 
@@ -383,6 +399,42 @@
                 runEngine(targetFileName, fsObj);
             };
             reader.readAsArrayBuffer(files[0]);
+        }
+    }
+
+    async function runSample() {
+        document.getElementById('report-container').style.display = 'none';
+        document.getElementById('report-container').innerHTML = '';
+        const downloadsDiv = document.getElementById('downloads');
+        downloadsDiv.innerHTML = 'Loading sample dataset...';
+        document.getElementById('output-section').style.display = 'block';
+
+        const fsObj = (typeof FS !== 'undefined') ? FS : (Module.FS ? Module.FS : null);
+        if (!fsObj) {
+            downloadsDiv.innerHTML = '<p style="color:red;">Error: Filesystem module not loaded.</p>';
+            return;
+        }
+
+        try {
+            const existingFiles = fsObj.readdir('.');
+            existingFiles.forEach(f => {
+                if (f.endsWith('.json') && f.includes('_report_')) {
+                    fsObj.unlink(f);
+                }
+            });
+        } catch (err) {
+            console.warn("Could not clean up old report files:", err);
+        }
+
+        try {
+            const resp = await fetch('Sample_s1.txt');
+            if (!resp.ok) throw new Error(`HTTP ${resp.status} loading Sample_s1.txt`);
+            const sampleText = await resp.text();
+            downloadsDiv.innerHTML = 'Generating...';
+            fsObj.writeFile('Sample_s1.txt', new TextEncoder().encode(sampleText));
+            runEngine('Sample_s1.txt', fsObj);
+        } catch (err) {
+            downloadsDiv.innerHTML = `<p style="color:red;"><strong>Could not load Sample_s1.txt:</strong> ${err.message}. You can download <a href="Sample_s1.txt" download>Sample_s1.txt</a> and upload it directly.</p>`;
         }
     }
 
