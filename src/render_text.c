@@ -292,9 +292,12 @@ void generate_html_filtered_table_output(const char* filename, TreeNode* root) {
         baseline_modal[m] = root->local_modal[m];
     }
 
-    // 3. Find which markers have mutations to display
+    // 3. Find all markers with >=1 mutation, separating shared (>=2 kits) vs. single-kit (private) variants
     int kept_markers[MAX_MARKERS];
+    int kept_is_singleton[MAX_MARKERS];
     int kept_count = 0;
+    int shared_count = 0;
+    int singleton_count = 0;
 
     for (int m = 0; m < marker_count; m++) {
         int diff_count = 0;
@@ -305,32 +308,34 @@ void generate_html_filtered_table_output(const char* filename, TreeNode* root) {
             int val = kits[ordered_kits[i]].str_values[m];
             if (val > 0 && val != modal) diff_count++;
         }
-        if (diff_count >= 2) kept_markers[kept_count++] = m;
-    }
-
-    if (kept_count < 4) {
-        kept_count = 0; 
-        for (int m = 0; m < marker_count; m++) {
-            int diff_count = 0;
-            int modal = baseline_modal[m]; 
-            if (modal == STR_MISSING || modal <= 0) continue;
-            
-            for (int i = 0; i < ordered_count; i++) {
-                int val = kits[ordered_kits[i]].str_values[m];
-                if (val > 0 && val != modal) diff_count++;
+        if (diff_count >= 1) {
+            kept_markers[kept_count] = m;
+            if (diff_count == 1) {
+                kept_is_singleton[kept_count] = 1;
+                singleton_count++;
+            } else {
+                kept_is_singleton[kept_count] = 0;
+                shared_count++;
             }
-            if (diff_count >= 1) kept_markers[kept_count++] = m;
+            kept_count++;
         }
     }
+
+    int hide_singletons_by_default = (shared_count >= 4 && singleton_count > 0);
 
     // 4. Print HTML Header
     fprintf(f, "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<title>STR Marker Table (Variant)</title>\n");
     fprintf(f, "<style>\n");
     fprintf(f, "body { font-family: sans-serif; margin: 20px; }\n");
+    fprintf(f, "h2 { margin-bottom: 8px; }\n");
+    fprintf(f, ".filter-bar { margin: 0 0 12px 0; font-size: 13px; color: #444; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }\n");
+    fprintf(f, ".filter-bar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: bold; color: #222; }\n");
     fprintf(f, "table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }\n");
+    fprintf(f, "table.hide-singletons .singleton { display: none; }\n");
     fprintf(f, "th, td { border: 1px solid #ddd; text-align: center; }\n");
     fprintf(f, "td { padding: 4px; width: 20px; min-width: 20px; }\n");
     fprintf(f, "th.marker { background-color: #d9e2f3; position: sticky; top: 0; box-shadow: 0 2px 2px -1px rgba(0,0,0,0.1); height: 100px; padding: 4px; vertical-align: bottom; }\n");
+    fprintf(f, "th.marker.singleton { background-color: #eef2f8; }\n");
     fprintf(f, "th.marker span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; }\n");
     fprintf(f, "td.kitid { text-align: left; padding: 4px 8px; font-weight: bold; background-color: #fafafa; position: sticky; left: 0; box-shadow: 2px 0 2px -1px rgba(0,0,0,0.1); }\n");
     fprintf(f, "th.kitid { background-color: #d9e2f3; position: sticky; left: 0; top: 0; z-index: 2; padding: 4px 8px; }\n");
@@ -357,11 +362,23 @@ void generate_html_filtered_table_output(const char* filename, TreeNode* root) {
     } else {
         fprintf(f, "<h2>Group %d - Variant STR Marker Values (Node: %s)</h2>\n", global_group_num, display_name);
     }
-    
-    fprintf(f, "<table>\n<thead>\n<tr><th class=\"kitid\">Kit ID</th>");
 
-    for (int m = 0; m < kept_count; m++) {
-        fprintf(f, "<th class=\"marker\"><span>%s</span></th>", marker_names[kept_markers[m]]);
+    fprintf(f, "<div class=\"filter-bar\"><span>%d shared variant%s (&ge;2 kits) &middot; %d single-kit variant%s</span>",
+            shared_count, (shared_count == 1 ? "" : "s"),
+            singleton_count, (singleton_count == 1 ? "" : "s"));
+    if (singleton_count > 0) {
+        fprintf(f, "<label><input type=\"checkbox\" id=\"toggleSingletons\"%s onchange=\"document.getElementById('variantTable').classList.toggle('hide-singletons', !this.checked)\"> Show single-kit (private) variants</label>",
+                hide_singletons_by_default ? "" : " checked");
+    }
+    fprintf(f, "</div>\n");
+
+    fprintf(f, "<table id=\"variantTable\"%s>\n<thead>\n<tr><th class=\"kitid\">Kit ID</th>",
+            hide_singletons_by_default ? " class=\"hide-singletons\"" : "");
+
+    for (int j = 0; j < kept_count; j++) {
+        fprintf(f, "<th class=\"marker%s\"><span>%s</span></th>",
+                kept_is_singleton[j] ? " singleton" : "",
+                marker_names[kept_markers[j]]);
     }
     fprintf(f, "</tr>\n</thead>\n<tbody>\n");
 
@@ -375,16 +392,17 @@ void generate_html_filtered_table_output(const char* filename, TreeNode* root) {
         for (int j = 0; j < kept_count; j++) {
             int m = kept_markers[j];
             int val = kits[k_idx].str_values[m];
-            int modal = baseline_modal[m]; 
+            int modal = baseline_modal[m];
+            const char* cls = kept_is_singleton[j] ? " class=\"singleton\"" : "";
             if (val == STR_MISSING || val <= 0) {
-                fprintf(f, "<td></td>");
+                fprintf(f, "<td%s></td>", cls);
             } else {
                 if (val > modal) {
-                    fprintf(f, "<td style=\"background-color: #add8e6;\">%d</td>", val);
+                    fprintf(f, "<td%s style=\"background-color: #add8e6;\">%d</td>", cls, val);
                 } else if (val < modal) {
-                    fprintf(f, "<td style=\"background-color: #ffb6c1;\">%d</td>", val);
+                    fprintf(f, "<td%s style=\"background-color: #ffb6c1;\">%d</td>", cls, val);
                 } else {
-                    fprintf(f, "<td>%d</td>", val);
+                    fprintf(f, "<td%s>%d</td>", cls, val);
                 }
             }
         }
@@ -396,10 +414,11 @@ void generate_html_filtered_table_output(const char* filename, TreeNode* root) {
     for (int j = 0; j < kept_count; j++) {
         int m = kept_markers[j];
         int local_mod = root->local_modal[m];
+        const char* cls = kept_is_singleton[j] ? " class=\"singleton\"" : "";
         if (local_mod == STR_MISSING || local_mod <= 0) {
-            fprintf(f, "<td style=\"background-color: #e8e8e8; border-top: 2px solid #333; font-weight: bold;\">-</td>");
+            fprintf(f, "<td%s style=\"background-color: #e8e8e8; border-top: 2px solid #333; font-weight: bold;\">-</td>", cls);
         } else {
-            fprintf(f, "<td style=\"background-color: #e8e8e8; border-top: 2px solid #333; font-weight: bold;\">%d</td>", local_mod);
+            fprintf(f, "<td%s style=\"background-color: #e8e8e8; border-top: 2px solid #333; font-weight: bold;\">%d</td>", cls, local_mod);
         }
     }
     fprintf(f, "</tr>\n");

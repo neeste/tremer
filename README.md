@@ -72,5 +72,5 @@ Each run produces synchronized outputs built from the same final Sankoff ancestr
 - `tree[Group].txt`: Plain-text hierarchical phylogenetic tree with mutations and node dates.
 - `[Project]_s[Group].svg`: Chronologically scaled Scalable Vector Graphic tree.
 - `[Project]_s[Group].html`: Full STR table across all kits and markers with the Sankoff root modal.
-- `[Project]_b[Group].html`: Focused variant-only STR table highlighting mutations deviating from the baseline modal.
+- `[Project]_b[Group].html`: Focused variant-only STR table highlighting markers deviating from the baseline modal, showing shared variants (≥2 kits) by default with a one-click toggle to reveal single-kit (private) variants.
 - `[Project]_g[Group].html`: SNP and genealogical status matrix differentiating explicit (`+`/`-`) and imputed (`(+)`/`(-)`) calls.
