@@ -204,25 +204,28 @@ void generate_html_table_output(const char* filename, TreeNode* root) {
     collect_all_html_kits(root, ordered_kits, &ordered_count);
 
     int num_markers = marker_count;
-    int is_sparse[MAX_MARKERS];
-    int compared_count = 0;
-    int sparse_count = 0;
+    int is_low_var[MAX_MARKERS];
+    int shared_var_count = 0;
+    int low_var_count = 0;
     for (int m = 0; m < num_markers; m++) {
-        int tested = 0;
-        for (int i = 0; i < ordered_count; i++) {
-            int val = kits[ordered_kits[i]].str_values[m];
-            if (val != STR_MISSING && val > 0) tested++;
+        int diff_count = 0;
+        int modal = root->local_modal[m];
+        if (modal != STR_MISSING && modal > 0) {
+            for (int i = 0; i < ordered_count; i++) {
+                int val = kits[ordered_kits[i]].str_values[m];
+                if (val != STR_MISSING && val > 0 && val != modal) diff_count++;
+            }
         }
-        if (tested < 2) {
-            is_sparse[m] = 1;
-            sparse_count++;
+        if (diff_count < 2) {
+            is_low_var[m] = 1;
+            low_var_count++;
         } else {
-            is_sparse[m] = 0;
-            compared_count++;
+            is_low_var[m] = 0;
+            shared_var_count++;
         }
     }
 
-    int hide_sparse_by_default = (sparse_count > 0 && compared_count > 0);
+    int hide_low_var_by_default = 0;
 
     fprintf(f, "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<title>STR Marker Table</title>\n");
     fprintf(f, "<style>\n");
@@ -231,32 +234,31 @@ void generate_html_table_output(const char* filename, TreeNode* root) {
     fprintf(f, ".filter-bar { margin: 0 0 12px 0; font-size: 13px; color: #444; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }\n");
     fprintf(f, ".filter-bar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: bold; color: #222; }\n");
     fprintf(f, "table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }\n");
-    fprintf(f, "table.hide-sparse .sparse { display: none; }\n");
+    fprintf(f, "table.hide-low-var .low-var { display: none; }\n");
     fprintf(f, "th, td { border: 1px solid #ddd; text-align: center; }\n");
     fprintf(f, "td { padding: 4px; width: 20px; min-width: 20px; }\n");
     fprintf(f, "th.marker { background-color: #d9e2f3; position: sticky; top: 0; box-shadow: 0 2px 2px -1px rgba(0,0,0,0.1); height: 100px; padding: 4px; vertical-align: bottom; }\n");
-    fprintf(f, "th.marker.sparse { background-color: #eef2f8; }\n");
     fprintf(f, "th.marker span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; }\n");
     fprintf(f, "td.kitid { text-align: left; padding: 4px 8px; font-weight: bold; background-color: #fafafa; position: sticky; left: 0; box-shadow: 2px 0 2px -1px rgba(0,0,0,0.1); }\n");
     fprintf(f, "th.kitid { background-color: #d9e2f3; position: sticky; left: 0; top: 0; z-index: 2; padding: 4px 8px; }\n");
     fprintf(f, "</style>\n</head>\n<body>\n");
 
     fprintf(f, "<h2>Group %d - STR Marker Values</h2>\n", global_group_num);
-    fprintf(f, "<div class=\"filter-bar\"><span>%d marker%s with &ge;2 tested kits &middot; %d marker%s with &lt;2 tested kits</span>",
-            compared_count, (compared_count == 1 ? "" : "s"),
-            sparse_count, (sparse_count == 1 ? "" : "s"));
-    if (sparse_count > 0) {
-        fprintf(f, "<label><input type=\"checkbox\" id=\"toggleSparse\"%s onchange=\"document.getElementById('strTable').classList.toggle('hide-sparse', this.checked)\"> Hide markers with &lt;2 tested kits</label>",
-                hide_sparse_by_default ? " checked" : "");
+    fprintf(f, "<div class=\"filter-bar\"><span>%d marker%s with &ge;2 variant kits &middot; %d marker%s with &lt;2 variant kits</span>",
+            shared_var_count, (shared_var_count == 1 ? "" : "s"),
+            low_var_count, (low_var_count == 1 ? "" : "s"));
+    if (low_var_count > 0) {
+        fprintf(f, "<label><input type=\"checkbox\" id=\"toggleLowVar\"%s onchange=\"document.getElementById('strTable').classList.toggle('hide-low-var', this.checked)\"> Hide markers with &lt;2 variant kits</label>",
+                hide_low_var_by_default ? " checked" : "");
     }
     fprintf(f, "</div>\n");
 
     fprintf(f, "<table id=\"strTable\"%s>\n<thead>\n<tr><th class=\"kitid\">Kit ID</th>",
-            hide_sparse_by_default ? " class=\"hide-sparse\"" : "");
+            hide_low_var_by_default ? " class=\"hide-low-var\"" : "");
 
     for (int m = 0; m < num_markers; m++) {
         fprintf(f, "<th class=\"marker%s\"><span>%s</span></th>",
-                is_sparse[m] ? " sparse" : "", marker_names[m]);
+                is_low_var[m] ? " low-var" : "", marker_names[m]);
     }
     fprintf(f, "</tr>\n</thead>\n<tbody>\n");
 
@@ -278,7 +280,7 @@ void generate_html_table_output(const char* filename, TreeNode* root) {
         for (int m = 0; m < num_markers; m++) {
             int val = kits[k_idx].str_values[m];
             int modal = root->local_modal[m];
-            const char* cls = is_sparse[m] ? " class=\"sparse\"" : "";
+            const char* cls = is_low_var[m] ? " class=\"low-var\"" : "";
             if (val == STR_MISSING || val <= 0) {
                 fprintf(f, "<td%s></td>", cls);
             } else {
@@ -301,7 +303,7 @@ void generate_html_table_output(const char* filename, TreeNode* root) {
     fprintf(f, "<tr><td class=\"kitid\" style=\"background-color: #e8e8e8; border-top: 2px solid #333;\">MODAL</td>");
     for (int m = 0; m < num_markers; m++) {
         int g_mod = root->local_modal[m];
-        const char* cls = is_sparse[m] ? " class=\"sparse\"" : "";
+        const char* cls = is_low_var[m] ? " class=\"low-var\"" : "";
         if (g_mod == STR_MISSING || g_mod <= 0) {
             fprintf(f, "<td%s style=\"background-color: #e8e8e8; border-top: 2px solid #333; font-weight: bold;\">-</td>", cls);
         } else {
