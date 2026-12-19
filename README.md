@@ -4,6 +4,10 @@ TREMER is a fast, privacy-first Y-DNA phylogenetic tree builder written in C and
 
 TREMER runs locally on your machine or directly inside your web browser via WebAssembly—so your genetic data stays completely private and is never uploaded to third-party servers.
 
+**Live Web App (with one-click sample demo):** https://bonkachen.com/tremer/admin/
+
+![Example TREMER Phylogenetic Tree](docs/tremer_sample_tree.png)
+
 ## Key Capabilities
 - **Strict Biological Skeletons:** Performs full upward/downward SNP imputation and locks SNP and `/GENDATA` hierarchies first so STR convergence never overrides proven positive/negative SNP calls or documented lineages.
 - **Exact Sankoff Dynamic Programming Modals:** Replaces local majority-vote heuristics with globally optimal Stepwise Mutation Model (`|a - b|`) parsimony across the entire tree, resisting clade-size sampling bias and handling missing (`N`) Big Y STRs neutrally.
@@ -71,7 +75,7 @@ See the `samples/` directory for mock 111-STR CSV exports, merged STR data, and 
 Each run produces synchronized outputs built from the same final Sankoff ancestral modals:
 - `tree[Group].txt`: Plain-text hierarchical phylogenetic tree with mutations and node dates.
 - `[Project]_s[Group].svg`: Chronologically scaled Scalable Vector Graphic tree.
-- `[Project]_s[Group].html`: Full STR table across all kits and markers with the Sankoff root modal.
+- `[Project]_s[Group].html`: Full STR table across all kits and markers with the Sankoff root modal, including a toggle to hide markers tested by fewer than 2 kits.
 - `[Project]_b[Group].html`: Focused variant-only STR table highlighting markers deviating from the baseline modal, showing shared variants (≥2 kits) by default with a one-click toggle to reveal single-kit (private) variants.
 - `[Project]_g[Group].html`: SNP and genealogical status matrix differentiating explicit (`+`/`-`) and imputed (`(+)`/`(-)`) calls.
 
