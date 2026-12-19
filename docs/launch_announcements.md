@@ -1,6 +1,6 @@
 # TREMER Launch Kit for FTDNA Group Administrators
 
-> **Quick Check Before Sending:** Verify that the live URL below (`https://bonkachen.com/tremer/admin/`) matches your preferred public address, and sign each message with your name / project role.
+> **Quick Check Before Sending:** Verify that the live URL below (`https://neeste.github.io/tremer/`) loads cleanly over HTTPS, and sign each message with your name / project role.
 
 **Included Visual Attachments (100% synthetic/anonymized data):**
 - `docs/tremer_sample_tree.png` — Chronologically scaled SVG tree from `Sample_s1.txt` (multi-level SNPs, merged `/GENDATA`, and inferred `STR01.1883` branch)
@@ -23,7 +23,7 @@ It accepts standard SAPP-formatted text files (as well as FTDNA STR CSV exports)
 - **Upgraded tree math:** Uses exact Sankoff dynamic programming for ancestral STR modals (preventing cascading false mutations), stability-weighted directional STR branching, and a Poisson molecular clock for inferred STR node ages.
 - **Instant demo:** There is a **Try Sample Data** button on the main page so you can see all five outputs in one click before uploading anything.
 
-You can try it here: https://bonkachen.com/tremer/admin/  
+You can try it here: https://neeste.github.io/tremer/  
 Source code & documentation: https://github.com/neeste/tremer
 
 If you have 5 minutes to run one of your existing SAPP files (or a few FTDNA CSVs) through it, I'd really appreciate hearing:
@@ -48,7 +48,7 @@ Fellow FTDNA Group Administrators,
 I'm sharing **TREMER**, a free, open-source Y-DNA phylogenetic tree builder designed for surname and haplogroup project admins who use—or want an alternative alongside—SAPP.
 
 **Try it right now (no install or login required):**  
-https://bonkachen.com/tremer/admin/  
+https://neeste.github.io/tremer/  
 *(Click **Try Sample Data** to generate an example tree and tables in one click before uploading your own files.)*
 
 ### Why I built it & how it helps project admins
@@ -60,9 +60,9 @@ https://bonkachen.com/tremer/admin/
 - **Five synchronized outputs:** Generates a plain-text tree, a scaled **SVG phylogenetic tree** (first image attached), a full STR table, a **variant-only STR table** (also filterable to a single kit or branch), and a **GEN/SNP status matrix** that clearly separates explicit calls (bold **`+`** / **`-`**) from phylogenetically imputed calls (gray `(+)` / `(-)`) (second image attached).
 
 ### Links
-- **Web App:** https://bonkachen.com/tremer/admin/
-- **How TREMER Compares to Classic SAPP:** https://bonkachen.com/tremer/admin/about.html
-- **Technical Tree Logic:** https://bonkachen.com/tremer/admin/tree_logic.html
+- **Web App:** https://neeste.github.io/tremer/
+- **How TREMER Compares to Classic SAPP:** https://neeste.github.io/tremer/admin/about.html
+- **Technical Tree Logic:** https://neeste.github.io/tremer/admin/tree_logic.html
 - **Source Code, CLI Build & Issue Tracker:** https://github.com/neeste/tremer
 
 If you test it on one of your project groups and run into an edge case, unexpected mutation call, or formatting quirk, please reply here or open an issue on GitHub—feedback from working admins is the best way to make it stronger.
@@ -72,14 +72,14 @@ If you test it on one of your project groups and run into an edge case, unexpect
 ## 3. Short Blurb (Directories, Replies, or Social Posts)
 
 **TREMER** is a free, open-source Y-DNA phylogenetic tree builder for FTDNA Group Administrators. It accepts SAPP-compatible input files and FTDNA STR CSVs (Y-12 through Big Y-700 / 838 STRs), uses exact Sankoff dynamic programming and stability-weighted directional branching to build scaled SVG trees and diagnostic STR/SNP tables, and runs 100% locally in your browser via WebAssembly with zero external data upload.  
-Web app (with one-click sample demo): https://bonkachen.com/tremer/admin/  
+Web app (with one-click sample demo): https://neeste.github.io/tremer/  
 GitHub: https://github.com/neeste/tremer
 
 ---
 
 ## 4. Rollout Checklist
 
-- [ ] **Verify live site:** Open `https://bonkachen.com/tremer/admin/` in a fresh private window and click **Try Sample Data** to confirm all 5 outputs render cleanly.
+- [ ] **Verify live site:** Open `https://neeste.github.io/tremer/` in a fresh private window and click **Try Sample Data** to confirm all 5 outputs render cleanly over HTTPS.
 - [ ] **Phase 2 (Soft Launch — 1 week):** Send Template 1 to 2–3 fellow group admins (ideally with diverse projects: Y-37/Y-111 heavy vs. Big Y-700 heavy) and fix any edge cases they report.
 - [ ] **Phase 3 (Public Announcement):** Post Template 2 with `docs/tremer_sample_tree.png` and `docs/tremer_sample_snp_matrix.png` in the FTDNA Project Administrators forum/Facebook group and relevant Y-DNA genetic genealogy groups.
 - [ ] **Phase 4 (Follow-Up):** Track bug reports and feature requests on [GitHub Issues](https://github.com/neeste/tremer/issues) and share a brief update post after the first round of community-driven improvements.
