@@ -66,14 +66,14 @@
     var Module = {
         locateFile: function(path) {
             if (path.endsWith('.wasm')) {
-                return '../wasm/' + path + '?v=6';
+                return '../wasm/' + path + '?v=7';
             }
             return path;
         }
     };
 </script>
 
-    <script src="../wasm/tremer.js?v=6"></script>
+    <script src="../wasm/tremer.js?v=7"></script>
 </head>
 <body>
 
@@ -126,7 +126,8 @@
 
     <div class="footer-note">
         <strong>100% Client-Side Processing:</strong> Your Y-DNA files run locally in your browser via WebAssembly and are never uploaded to a server.<br>
-        Open-source on <a href="https://github.com/neeste/tremer" target="_blank" rel="noopener">GitHub</a> &middot;
+        Created by Stephen Neely &middot;
+        <a href="https://github.com/neeste/tremer" target="_blank" rel="noopener">GitHub</a> &middot;
         <a href="https://github.com/neeste/tremer/issues" target="_blank" rel="noopener">Report a Bug or Share Feedback</a>
     </div>
 </div>

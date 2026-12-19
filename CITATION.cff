@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use TREMER in a DNA project, blog post, or genealogical publication, please cite it as below."
+title: "TREMER: A Client-Side Y-DNA Phylogenetic Tree Builder"
+type: software
+authors:
+  - family-names: "Neely"
+    given-names: "Stephen"
+repository-code: "https://github.com/neeste/tremer"
+url: "https://bonkachen.com/tremer/admin/"
+license: MIT
+year: 2026
+keywords:
+  - Y-DNA
+  - genetic genealogy
+  - phylogenetics
+  - Y-STR
+  - Big Y
+  - WebAssembly
