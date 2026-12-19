@@ -156,6 +156,7 @@ void initialize_modals_top_down(TreeNode* node, int* parent_modal, int total_mar
 void refine_modals_bottom_up(TreeNode* node, int total_markers);
 void refine_modals_top_down(TreeNode* node, int total_markers);
 void solve_modals_sankoff(TreeNode* root, int total_markers);
+void solve_modals_sankoff_ex(TreeNode* root, int total_markers, int ignore_root_kits);
 void group_shared_str_mutations(TreeNode* node, int total_markers);
 void apply_rule_of_two(TreeNode* node, int total_markers);
 TreeNode* find_node_with_mutation(TreeNode* n, int m_idx, int old_val, int new_val, TreeNode* exclude);

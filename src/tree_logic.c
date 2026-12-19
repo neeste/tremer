@@ -711,7 +711,7 @@ static void set_modal_recursive(TreeNode* node, int m, int val) {
     }
 }
 
-static void sankoff_bottom_up_marker(TreeNode* node, int m, const int* states, int num_states, int* dp) {
+static void sankoff_bottom_up_marker(TreeNode* node, int m, const int* states, int num_states, int* dp, int ignore_root_kits) {
     if (!node) return;
     int node_id = (int)(node - tree_nodes);
     int* row = dp + node_id * MAX_SANKOFF_STATES;
@@ -719,18 +719,22 @@ static void sankoff_bottom_up_marker(TreeNode* node, int m, const int* states, i
     TreeNode* child = node->first_child;
     while (child) {
         if (child->type != NODE_DISTANCE) {
-            sankoff_bottom_up_marker(child, m, states, num_states, dp);
+            sankoff_bottom_up_marker(child, m, states, num_states, dp, ignore_root_kits);
         }
         child = child->next_sibling;
     }
 
+    int skip_kits = (ignore_root_kits && node == root_node && node->first_child != NULL);
+
     for (int s = 0; s < num_states; s++) {
         int a = states[s];
         int cost = 0;
-        for (int i = 0; i < node->kit_count; i++) {
-            int val = kits[node->kit_indices[i]].str_values[m];
-            if (val > 0 && val < 256) {
-                cost += abs(a - val);
+        if (!skip_kits) {
+            for (int i = 0; i < node->kit_count; i++) {
+                int val = kits[node->kit_indices[i]].str_values[m];
+                if (val > 0 && val < 256) {
+                    cost += abs(a - val);
+                }
             }
         }
         child = node->first_child;
@@ -817,7 +821,7 @@ static void sankoff_top_down_marker(TreeNode* node, int m, const int* states, in
 }
 
 /* Exact Sankoff Dynamic Programming under the Stepwise Mutation Model (L1 cost |a - b|) */
-void solve_modals_sankoff(TreeNode* root, int total_markers) {
+void solve_modals_sankoff_ex(TreeNode* root, int total_markers, int ignore_root_kits) {
     if (!root || tree_node_count <= 0) return;
     int* dp = (int*)malloc((size_t)tree_node_count * MAX_SANKOFF_STATES * sizeof(int));
     if (!dp) {
@@ -866,11 +870,15 @@ void solve_modals_sankoff(TreeNode* root, int total_markers) {
             }
         }
 
-        sankoff_bottom_up_marker(root, m, states, num_states, dp);
+        sankoff_bottom_up_marker(root, m, states, num_states, dp, ignore_root_kits);
         sankoff_top_down_marker(root, m, states, num_states, dp, STR_MISSING);
     }
 
     free(dp);
+}
+
+void solve_modals_sankoff(TreeNode* root, int total_markers) {
+    solve_modals_sankoff_ex(root, total_markers, 0);
 }
 
 static int is_single_copy_marker(int m, int total_markers) {
@@ -896,7 +904,8 @@ void group_shared_str_mutations(TreeNode* node, int total_markers) {
     int grouped = 1;
     while (grouped) {
         grouped = 0; int child_node_count = 0; TreeNode* c = node->first_child; while (c) { child_node_count++; c = c->next_sibling; }
-        if (child_node_count < 2) break; 
+        int min_children = (relaxed_mode && node->type == NODE_SNP && node->kit_count > 0) ? 1 : 2;
+        if (child_node_count < min_children) break; 
         int best_m = -1, best_val = -1, best_dir = 0; float max_score = 0.5f;
         for (int m = 0; m < total_markers; m++) {
             int p_val = node->local_modal[m]; 
@@ -917,14 +926,15 @@ void group_shared_str_mutations(TreeNode* node, int total_markers) {
                 c = c->next_sibling; 
             }
             for (int i = 0; i < node->kit_count; i++) { 
-                if (node->type != NODE_GEN && node->type != NODE_SNP) {
+                if ((node->type != NODE_GEN && node->type != NODE_SNP) || (relaxed_mode && node->type == NODE_SNP)) {
                     int kv = kits[node->kit_indices[i]].str_values[m]; if (kv > 0 && kv != p_val && kv < 256) freqs[kv]++; 
                 }
             }
             float stab = get_marker_stability(m);
             for (int v = 0; v < 256; v++) {
                 float score = freqs[v] * stab;
-                if (child_node_matches[v] >= 2 && score > max_score) { best_m = m; best_val = v; best_dir = 0; max_score = score; }
+                int enough = (child_node_matches[v] >= 2) || (relaxed_mode && node->type == NODE_SNP && child_node_matches[v] >= 1 && freqs[v] >= 2);
+                if (enough && score > max_score) { best_m = m; best_val = v; best_dir = 0; max_score = score; }
             }
             // Directional stepwise grouping (e.g., 29->30 and 29->31 share step 29->30)
             if (is_single_copy_marker(m, total_markers)) {
@@ -964,7 +974,7 @@ void group_shared_str_mutations(TreeNode* node, int total_markers) {
                 if (!is_shielded && matches) { if (prev == NULL) node->first_child = nxt; else prev->next_sibling = nxt; c->next_sibling = NULL; add_child_to_node(strn, c); } else prev = c;
                 c = nxt; 
             }
-            if (node->type != NODE_GEN && node->type != NODE_SNP) {
+            if ((node->type != NODE_GEN && node->type != NODE_SNP) || (relaxed_mode && node->type == NODE_SNP)) {
                 int k_k[MAX_KITS], k_c = 0;
                 for (int i = 0; i < node->kit_count; i++) { 
                     int k_i = node->kit_indices[i]; int kv = kits[k_i].str_values[best_m];
@@ -1142,6 +1152,48 @@ void find_closest_node_recursive(TreeNode* node, int kit_idx, int total_markers,
     while (c) { find_closest_node_recursive(c, kit_idx, total_markers, best_node, min_dist); c = c->next_sibling; }
 }
 
+static int has_confirmed_direct_kits(TreeNode* node) {
+    if (!node) return 0;
+    for (int i = 0; i < node->kit_count; i++) {
+        int k = node->kit_indices[i];
+        for (int j = 0; j < node->defined_kit_count; j++) {
+            if (node->defined_kits[j] == k) return 1;
+        }
+    }
+    return 0;
+}
+
+/* When a kit ties an empty internal node (0 SNP/GEN-confirmed direct kits) and uniquely one
+ * child clade ties that minimum distance while all siblings are strictly farther, descend to
+ * that unique matching child instead of stranding the kit on an unpopulated older MRCA. */
+static TreeNode* descend_unique_tying_child(TreeNode* best_node, int kit_idx, int min_dist, int total_markers) {
+    while (best_node && !has_confirmed_direct_kits(best_node)) {
+        TreeNode* tying_child = NULL;
+        int tying_count = 0;
+        int active_children = 0;
+        TreeNode* c = best_node->first_child;
+        while (c) {
+            if (c->type != NODE_DISTANCE) {
+                active_children++;
+                if (is_acceptable_target(kit_idx, c)) {
+                    int d = calculate_str_distance(kits[kit_idx].str_values, c->local_modal, total_markers);
+                    if (d == min_dist) {
+                        tying_child = c;
+                        tying_count++;
+                    }
+                }
+            }
+            c = c->next_sibling;
+        }
+        if (active_children >= 2 && tying_count == 1 && tying_child != NULL) {
+            best_node = tying_child;
+        } else {
+            break;
+        }
+    }
+    return best_node;
+}
+
 void reassign_root_orphans(int total_markers) {
     TreeNode* prev = NULL;
     TreeNode* c = root_node->first_child;
@@ -1189,14 +1241,15 @@ void reassign_root_orphans(int total_markers) {
         int kit_idx = orphan_kits[i];
         TreeNode* best_node = NULL; int min_dist = 999999;
         find_closest_node_recursive(root_node, kit_idx, total_markers, &best_node, &min_dist);
+        best_node = descend_unique_tying_child(best_node, kit_idx, min_dist, total_markers);
         if (best_node != NULL) { if (best_node->kit_count < MAX_KITS) best_node->kit_indices[best_node->kit_count++] = kit_idx; } 
         else { if (root_node->kit_count < MAX_KITS) root_node->kit_indices[root_node->kit_count++] = kit_idx; }
     }
 
     // --- NEW PREDICTIVE CLUSTERING (IMMUNE TO SCRUBBERS) ---
-    // 1. Force the final root modal to establish the mathematical baseline
+    // 1. Recompute exact Sankoff clade modals with orphans placed
     compute_missing_global_modals(total_markers);
-    initialize_modals_top_down(root_node, modal_values, total_markers);
+    solve_modals_sankoff(root_node, total_markers);
     
     // 2. Execute the clustering on the final remaining orphans!
     branch_by_shared_mutations(root_node, total_markers);
@@ -1560,6 +1613,7 @@ void check_kits_and_reassign(int total_markers) {
             int current_dist = calculate_str_distance(kits[k].str_values, current_node->local_modal, total_markers);
             int min_dist = is_curr_ok ? current_dist : 999999; TreeNode* best_node = is_curr_ok ? current_node : NULL;
             evaluate_reassignment_targets_recursive(root_node, k, total_markers, current_node, &best_node, &min_dist);
+            if (best_node) best_node = descend_unique_tying_child(best_node, k, min_dist, total_markers);
             if (best_node && best_node != current_node) {
                 for (int j = current_idx; j < current_node->kit_count - 1; j++) current_node->kit_indices[j] = current_node->kit_indices[j+1];
                 current_node->kit_count--; if (best_node->kit_count < MAX_KITS) best_node->kit_indices[best_node->kit_count++] = k;

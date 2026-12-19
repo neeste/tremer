@@ -337,7 +337,7 @@ int main(int argc, char* argv[]) {
     // Core Engine Execution
     impute_snp_statuses();
     build_skeleton_and_bucket_kits();
-    solve_modals_sankoff(root_node, marker_count);
+    solve_modals_sankoff_ex(root_node, marker_count, 1);
     
     group_shared_str_mutations(root_node, marker_count); 
     apply_rule_of_two(root_node, marker_count); 

@@ -224,14 +224,22 @@ void parse_modal(FILE* file) {
                 }
                 
                 if (m_idx < MAX_MARKERS) {
-                    if (clean_tok[0] == 'N' || clean_tok[0] == 'n' || clean_tok[0] == 'X' || clean_tok[0] == 'x') {
-                        modal_values[m_idx] = STR_MISSING;
+                    if (strcmp(clean_tok, "-") == 0 || clean_tok[0] == 'N' || clean_tok[0] == 'n' || clean_tok[0] == 'X' || clean_tok[0] == 'x') {
+                        modal_values[m_idx++] = STR_MISSING;
                     } else {
-                        int val = atoi(clean_tok);
-                        modal_values[m_idx] = (val == 0) ? STR_MISSING : val;
-                        if (modal_values[m_idx] > 0) explicit_modal[m_idx] = 1;
+                        char* sub_token = strtok(clean_tok, "-");
+                        while (sub_token != NULL && m_idx < MAX_MARKERS) {
+                            if (sub_token[0] == 'N' || sub_token[0] == 'n' || sub_token[0] == 'X' || sub_token[0] == 'x') {
+                                modal_values[m_idx] = STR_MISSING;
+                            } else {
+                                int val = atoi(sub_token);
+                                modal_values[m_idx] = (val == 0) ? STR_MISSING : val;
+                                if (modal_values[m_idx] > 0) explicit_modal[m_idx] = 1;
+                            }
+                            m_idx++;
+                            sub_token = strtok(NULL, "-");
+                        }
                     }
-                    m_idx++;
                 }
             }
         }
