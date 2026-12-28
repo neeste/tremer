@@ -165,6 +165,14 @@ void parse_markers(FILE* file) {
     if (marker_count < m_idx) marker_count = m_idx;
 }
 
+static int is_all_dashes(const char* s) {
+    if (!s || *s == '\0') return 0;
+    for (int i = 0; s[i] != '\0'; i++) {
+        if (s[i] != '-') return 0;
+    }
+    return 1;
+}
+
 void parse_modal(FILE* file) {
     char line[16384]; 
     int m_idx = 0;
@@ -224,7 +232,7 @@ void parse_modal(FILE* file) {
                 }
                 
                 if (m_idx < MAX_MARKERS) {
-                    if (strcmp(clean_tok, "-") == 0 || clean_tok[0] == 'N' || clean_tok[0] == 'n' || clean_tok[0] == 'X' || clean_tok[0] == 'x') {
+                    if (is_all_dashes(clean_tok) || clean_tok[0] == 'N' || clean_tok[0] == 'n' || clean_tok[0] == 'X' || clean_tok[0] == 'x') {
                         modal_values[m_idx++] = STR_MISSING;
                     } else {
                         char* sub_token = strtok(clean_tok, "-");
@@ -469,7 +477,7 @@ void parse_strdata(FILE* file) {
                     }
                     
                     if (current_kit_idx != -1 && m_idx < MAX_MARKERS) {
-                        if (strlen(clean_tok) == 0) {
+                        if (strlen(clean_tok) == 0 || is_all_dashes(clean_tok)) {
                             kits[current_kit_idx].str_values[m_idx++] = STR_MISSING;
                             continue;
                         }
